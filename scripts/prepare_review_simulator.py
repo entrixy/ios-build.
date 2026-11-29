@@ -28,7 +28,10 @@ def runtime_metadata_before_scenarios():
             raise
         print('Initial runtime list timed out; restarting disposable hosted CoreSimulator once before scenarios',flush=True)
         run('killall','-9','com.apple.CoreSimulator.CoreSimulatorService',timeout=15,optional=True)
-        raw = subprocess.check_output(command,text=True,timeout=60)
+        # A fresh hosted service can still be migrating its runtime catalogue.
+        # Give this same second query a bounded cold-start deadline; no third
+        # attempt, no restart after scenarios, and no bypass of renderer health.
+        raw = subprocess.check_output(command,text=True,timeout=180)
     return json.loads(raw)
 
 

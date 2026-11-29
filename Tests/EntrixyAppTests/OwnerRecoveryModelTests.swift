@@ -1,5 +1,5 @@
 import XCTest
-import EntrixyCore
+@testable import EntrixyCore
 @testable import Entrixy
 
 private final class RecoveryStateStorage: StateStorage {

@@ -32,7 +32,8 @@ class ReviewPipelineTests(unittest.TestCase):
             self.assertEqual(runtime_metadata_before_scenarios(),{'runtimes':[]})
             self.assertEqual(events,['metadata','restart','metadata'])
             self.assertEqual(query.call_count,2)
-            self.assertTrue(all(c.kwargs == {'text':True,'timeout':60} for c in query.call_args_list))
+            self.assertEqual([c.kwargs for c in query.call_args_list],
+                             [{'text':True,'timeout':60},{'text':True,'timeout':180}])
             execute.assert_called_once_with('killall','-9','com.apple.CoreSimulator.CoreSimulatorService',timeout=15,optional=True)
 
     def testMetadataStallNeverRestartsADevelopersSimulatorService(self):
