@@ -216,6 +216,7 @@ public final class GuestAPI: GuestMigrationTransport, DelegationTransport, Guest
         defer { connection.invalidate() }
         let socket = try connection.session(for:url).webSocketTask(with:url)
         socket.maximumMessageSize = 1_048_576
+        try await WebSocketHelloAdmission.shared.enter("guest:" + invite.id)
         socket.resume()
         let deadline = Task {
             try await Task.sleep(nanoseconds: 15_000_000_000)

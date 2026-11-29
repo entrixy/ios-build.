@@ -17,6 +17,8 @@ public final class OwnerLiveSession: OwnerLiveTransport {
         socket.maximumMessageSize = 1_048_576
         frames = AsyncThrowingStream(bufferingPolicy: .bufferingOldest(32)) { continuation in
             let worker = Task {
+                do { try await WebSocketHelloAdmission.shared.enter("host:" + (socket.originalRequest?.url?.host ?? "") + ":" + credentials.deviceID) }
+                catch { continuation.finish(throwing: error); return }
                 socket.resume()
                 let deadline = Task {
                     try await Task.sleep(nanoseconds: 20_000_000_000)

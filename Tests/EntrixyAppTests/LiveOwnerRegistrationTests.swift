@@ -110,6 +110,7 @@ private final class LiveRegistrationStorage: StateStorage {
         let guest = AppModel(storage:guestStore); defer { guest.suspend() }
         let recipientStore = LiveRegistrationStorage(SavedState(identity:GuestCrypto.randomBytes(count:32),guests:[]))
         let recipient = AppModel(storage:recipientStore); defer { recipient.suspend() }
+        var phase = "registration"
         do {
             let connected = await owner.ensureOwnerAccess(server:host); XCTAssertTrue(connected)
             let created = await owner.createOwnerObject(server:host,label:"iOS live key audit",kind:"call",phone:"+12025550123",url:"",secret:"",claimCode:"")
@@ -122,6 +123,7 @@ private final class LiveRegistrationStorage: StateStorage {
             let account = try XCTUnwrap(owner.owners.first)
             let key = try XCTUnwrap(account.issuedKeys?.first)
             let link = try key.link(server:host,masterKey:account.masterKey).absoluteString
+            phase = "initial-guest-import"
             let imported = await guest.add(link); XCTAssertTrue(imported)
             let received = try XCTUnwrap(guest.guests.first)
             XCTAssertNotNil(received.checkedAt)
@@ -135,6 +137,7 @@ private final class LiveRegistrationStorage: StateStorage {
             // Exercise all three production participants: sender, recipient,
             // and owner. A link alone must never substitute for owner approval.
             let childRights = try KeyObjectAccess(nativeOnly:false,depth:1,pool:1)
+            phase = "onward-delegation"
             let transferID = await guest.passManager.create(label:"Synthetic onward guest",welcome:"Audit onward welcome",objects:[received.id:[number:childRights]])
             let passedID = try XCTUnwrap(transferID)
             let passed = try XCTUnwrap(guest.passedAccess.first(where:{ $0.id == passedID }))
@@ -152,10 +155,12 @@ private final class LiveRegistrationStorage: StateStorage {
             XCTAssertEqual(onward.objects.first?.label,"iOS live key audit")
             XCTAssertTrue(recipient.receivedDelegations.contains(where:{ $0.id == transferLink.id }))
             XCTAssertEqual(onward.incomingDepth,1)
+            phase = "rename"
             let renamed = await owner.renameOwnerObject(server:host,objectID:object.id,label:"iOS live renamed",preset:2)
             XCTAssertTrue(renamed)
             let refreshStart = Date()
             let alreadyRefreshing = guest.busy
+            phase = "rename-refresh"
             await guest.refresh()
             if let transport = guest.guestRefreshFailureForTesting {
                 // A failed read must keep the original access and let the
@@ -182,14 +187,18 @@ private final class LiveRegistrationStorage: StateStorage {
             XCTAssertNil(updatedObject.pending,"Rename acknowledgement must reconcile with the owner snapshot")
             XCTAssertEqual(try updatedObject.metadata(masterKey:updatedOwner.masterKey)["label"] as? String,"iOS live renamed")
             let fp = GuestCrypto.hash(guestStore.state.identity + Data(host.utf8))
+            phase = "independent-bundle-read"
             let freshBundle = try await GuestAPI().bundle(invite:received.invite,fingerprint:fp)
+            phase = "independent-snapshot-read"
             let freshSnapshot = try await GuestAPI().snapshot(invite:received.invite,fingerprint:fp)
             XCTAssertEqual(try GuestObjects.decode(bundle:freshBundle,snapshot:freshSnapshot).first?.label,"iOS live renamed","Fresh server snapshot must contain the committed rename")
+            phase = "key-edit"
             let edited = await owner.editOwnerKey(server:host,keyID:key.id,label:"Synthetic audit guest",numberIDs:[number],welcome:"Updated audit welcome",confirmation:true)
             XCTAssertTrue(edited)
             await guest.refresh()
             XCTAssertEqual(guest.guests.first?.welcome,"Updated audit welcome")
             XCTAssertTrue(guest.guests.first?.invite == received.invite)
+            phase = "pause"
             await owner.setOwnerKeyMode(server:host,keyID:key.id,paused:true)
             XCTAssertEqual(owner.owners.first?.issuedKeys?.first?.state,.paused)
             let onwardFingerprint = GuestCrypto.hash(recipientStore.state.identity + Data(host.utf8))
@@ -203,11 +212,13 @@ private final class LiveRegistrationStorage: StateStorage {
             let paused = await eventually { guest.guests.first?.paused == true }
             XCTAssertTrue(paused,"Existing guest must receive the actual server pause event")
             guest.suspend()
+            phase = "relaunch-paused"
             let reopened = AppModel(storage:guestStore); defer { reopened.suspend() }
             await reopened.refresh()
             XCTAssertEqual(reopened.guests.first?.id,received.id)
             let stillPaused = await eventually { reopened.guests.first?.paused == true }
             XCTAssertTrue(stillPaused,"A paused key must remain paused after relaunch")
+            phase = "resume"
             await owner.setOwnerKeyMode(server:host,keyID:key.id,paused:false)
             XCTAssertEqual(owner.owners.first?.issuedKeys?.first?.state,.active)
             await reopened.refresh()
@@ -229,6 +240,7 @@ private final class LiveRegistrationStorage: StateStorage {
             let targetStore = LiveRegistrationStorage(SavedState(identity:restoreIdentity,guests:[]))
             let target = AppModel(storage:targetStore); defer { target.suspend() }
             let restore = BackupManager(app:target)
+            phase = "backup-restore"
             try await restore.inspect(latestEncrypted,password:"synthetic-audit-password")
             XCTAssertNotNil(restore.preview)
             await restore.restore()
@@ -274,6 +286,7 @@ private final class LiveRegistrationStorage: StateStorage {
             XCTAssertEqual(beforeRevoke.keyRows.count,2,"The synthetic owner must contain exactly the tested parent and descendant")
             XCTAssertTrue(beforeRevoke.keyRows.contains { ($0["id"] as? Int) == rootID })
             XCTAssertEqual(beforeRevoke.keyRows.filter { ($0["parent_key_id"] as? Int) == rootID }.count,1)
+            phase = "revoke"
             await owner.revokeOwnerKey(server:host,keyID:key.id)
             XCTAssertEqual(owner.owners.first?.issuedKeys?.first?.state,.revoked)
             let afterRevoke = try OwnerSnapshot.decode(await OwnerAPI().sync(server:host,credentials:ownerCredentials,fingerprint:ownerFingerprint))
@@ -301,6 +314,8 @@ private final class LiveRegistrationStorage: StateStorage {
             XCTAssertTrue(owner.journal.isEmpty && guest.journal.isEmpty && recipient.journal.isEmpty,
                 "Key management and synchronization must not create fake action history")
         } catch {
+            let diagnostic = error as NSError
+            print("LIVE_KEY_LIFECYCLE_FAILURE phase=\(phase); domain=\(diagnostic.domain); code=\(diagnostic.code); taskCancelled=\(Task.isCancelled)")
             await cleanSyntheticOwner(owner,server:host)
             throw error
         }

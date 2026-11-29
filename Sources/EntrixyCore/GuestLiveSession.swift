@@ -20,6 +20,8 @@ public final class GuestLiveSession: GuestActionTransport {
         socket.maximumMessageSize = 1_048_576
         frames = AsyncThrowingStream(bufferingPolicy: .bufferingOldest(16)) { continuation in
             let worker = Task {
+                do { try await WebSocketHelloAdmission.shared.enter("guest:" + invite.id) }
+                catch { continuation.finish(throwing: error); return }
                 socket.resume()
                 let deadline = Task {
                     try await Task.sleep(nanoseconds: 20_000_000_000)

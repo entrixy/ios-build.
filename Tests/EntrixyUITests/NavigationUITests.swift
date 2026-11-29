@@ -469,7 +469,9 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(hint.label.contains("Разрешение геопозиции этого не изменит"))
         XCTAssertFalse(app.buttons["privacy-wifi-permission"].exists)
         // The imported network rule remains available for deliberate removal.
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","privacy-remove-")).firstMatch.exists)
+        let remove = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","privacy-remove-")).firstMatch
+        bringFullyIntoView(remove,in:app)
+        XCTAssertTrue(remove.exists); XCTAssertTrue(remove.isHittable)
     }
     func testSystemSectionsRetainVisibleSpacingAroundHomeNetworkActions() {
         let app = launch("network-privacy")
@@ -799,16 +801,22 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(contactButton.waitForExistence(timeout:10))
         for _ in 0..<5 { if contactButton.isHittable { break }; app.swipeUp() }
         XCTAssertTrue(contactButton.isHittable); contactButton.tap()
-        let single = app.staticTexts["Entrixy Picker Regression Single"]
-        XCTAssertTrue(single.waitForExistence(timeout:15)); single.tap()
+        let single = app.staticTexts.matching(identifier:"Entrixy Picker Regression Single")
+        XCTAssertTrue(single.firstMatch.waitForExistence(timeout:15))
+        // Contacts can expose both transitioning remote view trees. Select
+        // the frontmost hittable row, then verify the exact returned fields.
+        let singleRow = single.allElementsBoundByAccessibilityElement.last(where: { $0.isHittable })
+        XCTAssertNotNil(singleRow); singleRow?.tap()
         let phone = app.textFields["Номер для звонка"]
         XCTAssertTrue(phone.waitForExistence(timeout:10))
         XCTAssertEqual(phone.value as? String,"+12025550123")
         XCTAssertEqual(app.textFields["Название"].value as? String,"Entrixy Picker Regression Single")
         for _ in 0..<5 { if contactButton.isHittable { break }; app.swipeUp() }
         contactButton.tap()
-        let multiple = app.staticTexts["Entrixy Picker Regression Multiple"]
-        XCTAssertTrue(multiple.waitForExistence(timeout:15)); multiple.tap()
+        let multiple = app.staticTexts.matching(identifier:"Entrixy Picker Regression Multiple")
+        XCTAssertTrue(multiple.firstMatch.waitForExistence(timeout:15))
+        let multipleRow = multiple.allElementsBoundByAccessibilityElement.last(where: { $0.isHittable })
+        XCTAssertNotNil(multipleRow); multipleRow?.tap()
         let chosen = app.staticTexts.matching(NSPredicate(format:"label CONTAINS %@","0125")).firstMatch
         XCTAssertTrue(chosen.waitForExistence(timeout:10)); chosen.tap()
         XCTAssertTrue(phone.waitForExistence(timeout:10))
