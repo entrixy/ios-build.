@@ -821,6 +821,8 @@ final class NavigationUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","object-settings-owner:")).firstMatch
         func removeSyntheticEntry() {
             if app.buttons["Отмена"].exists && app.buttons["Отмена"].isHittable { app.buttons["Отмена"].tap() }
+            let settings = app.buttons["main-tab-settings"]
+            if settings.exists && settings.isHittable { settings.tap() }
             guard row.exists else { return }
             let remove = app.buttons.matching(NSPredicate(format:"label == %@","Удалить")).firstMatch
             if !remove.exists || !remove.isHittable { bringFullyIntoView(row,in:app); row.tap() }
@@ -831,9 +833,15 @@ final class NavigationUITests: XCTestCase {
                 if confirm.waitForExistence(timeout:10) && confirm.isHittable { confirm.tap() }
             }
         }
-        defer { if row.exists { removeSyntheticEntry() } }
+        defer { removeSyntheticEntry() }
         bringFullyIntoView(save,in:app); XCTAssertTrue(save.isHittable); save.tap()
-        guard row.waitForExistence(timeout:45) else { XCTFail("Saving a picked contact did not create the server object"); return }
+        // Successful creation closes the form onto Control. The expandable
+        // object-settings row belongs to Settings, never the actuator card.
+        let settings = app.buttons["main-tab-settings"]
+        let saved = XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in !save.exists && settings.exists && settings.isHittable },object:nil)
+        guard XCTWaiter.wait(for:[saved],timeout:45) == .completed else { XCTFail("Saving a picked contact did not complete"); return }
+        settings.tap()
+        guard row.waitForExistence(timeout:20) else { XCTFail("Created object did not appear in Settings"); return }
         XCTAssertTrue(app.staticTexts["Entrixy Picker Regression Single"].exists)
         XCTAssertTrue(waitForStable(row,in:app)); XCTAssertTrue(row.isEnabled); row.tap()
         let edit = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","object-edit-owner:")).firstMatch
