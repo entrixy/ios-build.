@@ -70,8 +70,24 @@ private final class LiveRegistrationStorage: StateStorage {
             let manager = BackupManager(app:target,refreshAfterRestore:false)
             try await manager.inspect(encrypted,password:"synthetic-recovery-password")
             await manager.restore()
-            XCTAssertNil(targetStore.state.pendingRestore)
-            XCTAssertEqual(target.owners.first?.recoveryPlan,pending.recoveryPlan)
+            if let held = targetStore.state.pendingRestore {
+                // A real read-only preflight can lose its network response.
+                // Verify the required durable stop before ONE explicit user
+                // continuation; no implicit retry or relaxed final state.
+                guard manager.message == BackupManager.restoreFailureMessage(URLError(.timedOut)) else {
+                    XCTFail("Restore stopped for an unexpected non-network reason")
+                    throw BackupFailure.invalidPayload
+                }
+                XCTAssertFalse(held.preflightDone)
+                XCTAssertTrue(held.restoredOwners.isEmpty && held.restoredGuests.isEmpty)
+                XCTAssertTrue(target.owners.isEmpty && target.guests.isEmpty)
+                XCTAssertEqual(targetStore.state.identity,identity)
+                XCTAssertTrue(held.payload.owners.first == pending,"The original frozen access must remain unchanged")
+                print("LIVE_BACKUP_PREFLIGHT_NETWORK_STOP source preserved; explicit continuations=1")
+                await manager.restore()
+            }
+            XCTAssertTrue(targetStore.state.pendingRestore == nil,"Restore must finish after the explicit continuation")
+            XCTAssertTrue(target.owners.first?.recoveryPlan == pending.recoveryPlan,"Frozen recovery plan must survive the move")
             let stillAbsent = try await api.registrationReservationIsAbsent(server:host,credentials:credentials)
             XCTAssertTrue(stillAbsent,"Backup transfer must not register or bind a missing host")
             let completed = await target.ownerRecovery.run(server:host,confirmed:true)
@@ -97,7 +113,12 @@ private final class LiveRegistrationStorage: StateStorage {
             XCTAssertEqual(try GuestObjects.decode(bundle:bundle,snapshot:snapshot).first?.label,"Synthetic recovery backup")
             XCTAssertEqual(sourceStore.state.owners,[pending])
             try await cleanActualSyntheticRows()
-        } catch { try await cleanActualSyntheticRows(); throw error }
+        } catch {
+            let original = error
+            do { try await cleanActualSyntheticRows() }
+            catch { print("SYNTHETIC_RECOVERY_CLEANUP_FAILURE domain=\((error as NSError).domain); code=\((error as NSError).code)") }
+            throw original
+        }
     }
     func testRealOwnerAndGuestKeyLifecycleAcrossHTTPSWebSocketRelaunchAndEncryptedBackup() async throws {
         let host = "entrixy.com"

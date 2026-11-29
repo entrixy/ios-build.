@@ -9,9 +9,10 @@ import threading
 import time
 
 
-def run_xctest(command, *, startup_timeout=300, timeout=3600, report_path=None):
+def run_xctest(command, *, startup_timeout=300, timeout=3600, case_timeout=300, report_path=None, timeout_diagnostics=None):
     started = threading.Event()
     last_test = []
+    active_case = []
     began = time.monotonic()
     process = subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
                                text=True,errors='replace',bufsize=1,start_new_session=True)
@@ -22,6 +23,14 @@ def run_xctest(command, *, startup_timeout=300, timeout=3600, report_path=None):
             if line.startswith(('Test Suite ', 'Test Case ')):
                 last_test[:] = [line.strip()[:300]]
                 started.set()
+            if line.startswith('Test Case ') and line.rstrip().endswith(' started.'):
+                active_case[:] = [time.monotonic(), line.strip()[:300]]
+            elif line.startswith('Test Case ') and (' passed (' in line or ' failed (' in line):
+                active_case.clear()
+            elif line.lstrip().startswith('t = ') and active_case:
+                # Actual XCTest action output proves progress. Our own
+                # heartbeat and application network noise do not reset this.
+                active_case[0] = time.monotonic()
 
     reader = threading.Thread(target=consume,daemon=True)
     reader.start()
@@ -49,6 +58,16 @@ def run_xctest(command, *, startup_timeout=300, timeout=3600, report_path=None):
                 process.wait(timeout=10)
 
     next_heartbeat = 0
+    def timed_out(phase, allowance):
+        # Capture the stalled app while it still exists, before terminating
+        # the owned test process. Diagnostic failure cannot turn this green.
+        if timeout_diagnostics:
+            try: timeout_diagnostics()
+            except Exception as error:
+                print('Timeout diagnostics failed: '+type(error).__name__,flush=True)
+        stop();report(phase)
+        raise subprocess.TimeoutExpired(command,allowance)
+
     try:
         while process.poll() is None:
             elapsed = time.monotonic()-began
@@ -57,8 +76,10 @@ def run_xctest(command, *, startup_timeout=300, timeout=3600, report_path=None):
                 print('XCTest never started a test suite; stopping this launch without replaying any scenario',flush=True)
                 raise subprocess.TimeoutExpired(command,startup_timeout)
             if elapsed >= timeout:
-                stop();report('runtime-timeout')
-                raise subprocess.TimeoutExpired(command,timeout)
+                timed_out('runtime-timeout',timeout)
+            case = active_case[:]
+            if case and time.monotonic()-case[0] >= case_timeout:
+                timed_out('test-case-timeout',case_timeout)
             if elapsed >= next_heartbeat:
                 print('XCTest progress: '+json.dumps(report('running' if started.is_set() else 'waiting-for-first-test')),flush=True)
                 next_heartbeat = elapsed+30

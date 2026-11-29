@@ -75,6 +75,7 @@ jobs:
             --test EntrixyUITests/NavigationUITests/testSystemSectionsRetainVisibleSpacingAroundHomeNetworkActions \
             --test EntrixyUITests/NavigationUITests/testPersonalSystemExplainsWiFiLimitationWithoutOfferingUselessPermission \
             --test EntrixyUITests/NavigationUITests/testInstalledAppIconUsesOriginalMarkOnTheActualHomeScreen \
+            --test EntrixyUITests/NavigationUITests/testActualWebhookEditorContainsAndroidFieldsAndAutomationRoute \
             --test EntrixyUITests/NavigationUITests/testContactPickerPopulatesSingleAndChosenMultipleNumberWithoutClosingTheObjectForm \
             2>&1 | tee .local-checks/ci/corrected-scenarios.log
       - name: Retain actual System layout regression evidence
@@ -138,6 +139,7 @@ jobs:
             .local-checks/ci/iphone11/package.json
             .local-checks/ci/ui-failure-attachments/
             .local-checks/ci/corrected-ui-attachments/
+            .local-checks/ci/timeout-diagnostics/
           if-no-files-found: warn
           retention-days: 7
       - name: Require healthy simulator for complete acceptance

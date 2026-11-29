@@ -15,6 +15,39 @@ from prepare_review_simulator import prepared_device
 from run_xctest import run_xctest
 
 
+def retain_timeout_diagnostics(device):
+    """Read-only evidence even when XCTest cannot finalize its xcresult."""
+    output = Path('.local-checks/ci/timeout-diagnostics')
+    output.mkdir(parents=True, exist_ok=True)
+    record = dict(kind='owned-simulator-timeout', device=device, samples=[], errors=[])
+    try:
+        pids = subprocess.check_output(['pgrep', '-f', r'/Entrixy\.app/Entrixy$'],text=True,timeout=5).split()
+        for pid in pids[:2]:
+            if not pid.isdecimal(): continue
+            executable = subprocess.check_output(['ps','-p',pid,'-o','comm='],text=True,timeout=5).strip()
+            if '/CoreSimulator/Devices/'+device+'/' not in executable: continue
+            destination = output/('app-'+pid+'.sample.txt')
+            subprocess.run(['sample',pid,'3','1','-file',str(destination)],check=True,capture_output=True,timeout=12)
+            record['samples'].append(destination.name)
+    except (OSError,subprocess.SubprocessError) as error:
+        record['errors'].append('sample:'+type(error).__name__)
+    try:
+        services = subprocess.check_output(['pgrep','-u',str(os.getuid()),'-f','/CoreSimulatorService$'],text=True,timeout=5).split()
+        for pid in services[:1]:
+            if not pid.isdecimal(): continue
+            destination = output/('simulator-'+pid+'.sample.txt')
+            subprocess.run(['sample',pid,'3','1','-file',str(destination)],check=True,capture_output=True,timeout=12)
+            record['samples'].append(destination.name)
+    except (OSError,subprocess.SubprocessError) as error:
+        record['errors'].append('simulator-sample:'+type(error).__name__)
+    try:
+        subprocess.run(['xcrun','simctl','io',device,'screenshot','--type=png',str(output/'screen.png')],
+                       check=True,capture_output=True,timeout=12)
+    except (OSError,subprocess.SubprocessError) as error:
+        record['errors'].append('screen:'+type(error).__name__)
+    (output/'diagnostics.json').write_text(json.dumps(record,indent=2)+'\n')
+
+
 def device_screen_probe(device):
     """Read the full native renderer without reopening or replaying a scenario.
 
@@ -196,7 +229,8 @@ def main():
         # counters. Keep a finite 90-minute budget on slower hosted Macs;
         # launch detection, assertions and the no-replay policy are unchanged.
         run_xctest(command,timeout=5400 if args.review_captures or args.complete_suite else 1800,
-                   report_path=Path('.local-checks/ci/xctest-progress.json'))
+                   report_path=Path('.local-checks/ci/xctest-progress.json'),
+                   timeout_diagnostics=lambda: retain_timeout_diagnostics(device))
         if contact_required:
             retain_contact_receipt(device,complete=args.complete_suite)
         tests_succeeded = True
