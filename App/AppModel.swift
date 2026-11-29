@@ -3364,7 +3364,7 @@ extension AppModel {
         guard mail.isEmpty == password.isEmpty else { errorMessage = ProductText.string("server_account_failed"); return false }
         if owners.contains(where:{ $0.server == host && $0.ownershipLost == true }) { errorMessage = ProductText.string("ios_server_ownership_lost"); return false }
         if let owner = owners.first(where:{ $0.server == host && $0.registrationPending }),
-           !owner.canRegisterSafely && !owner.canUpgradeEmptyRegistration {
+           !owner.canRegisterSafely && (!owner.canUpgradeEmptyRegistration || !mail.isEmpty) {
             errorMessage = ownerMessages[host] ?? ProductText.string("ios_server_registration_uncertain"); return false
         }
         ownerBusy = true; defer { ownerBusy = false }

@@ -167,7 +167,8 @@ struct AddOwnerObjectScreen: View {
                 }
                 PhoneHangupLimitation(hangupSeconds: 0)
             }
-            if let owner = model.owners.first(where: { $0.server == destinationServer }), owner.registrationPending {
+            if let owner = model.owners.first(where: { $0.server == destinationServer }), owner.registrationPending,
+               !owner.canUpgradeEmptyRegistration && owner.registrationReservation == nil {
                 Section {
                     Text(model.ownerMessages[server] ?? ProductText.string("ios_owner_access_unconfirmed")).foregroundStyle(Brand.secondaryInk)
                     Button(ProductText.string("server_edit")) {
