@@ -64,6 +64,7 @@ jobs:
             --test EntrixyAppTests/LiveOwnerRegistrationTests/testRealAndroidOwnerAndGuestBackupClaimsAndRefreshesOriginalEncryptedObject \
             --test EntrixyAppTests/ServerSettingsTests \
             --test EntrixyAppTests/ObjectContactPickerTests \
+            --test EntrixyAppTests/ContactPickerLiveReceiptTests \
             --test EntrixyAppTests/SystemMessageLocalizationTests \
             --test EntrixyAppTests/BackupTests \
             --test EntrixyAppTests/AndroidBackupMigrationTests \
@@ -82,10 +83,9 @@ jobs:
           python3 - <<'PYCODE'
           import subprocess
           from pathlib import Path
-          results = list(Path('.local-checks/DerivedData/Logs/Test').glob('*.xcresult'))
-          if not results:
-              raise RuntimeError('Missing corrected-scenarios native result')
-          result = max(results, key=lambda p:p.stat().st_mtime)
+          result = Path('.local-checks/TestResults/focused-tests.xcresult')
+          if not (result/'Info.plist').is_file():
+              raise RuntimeError('Missing completed corrected-scenarios native result')
           output = Path('.local-checks/ci/corrected-ui-attachments')
           output.mkdir(parents=True,exist_ok=True)
           subprocess.run(['xcrun','xcresulttool','export','attachments','--path',str(result),'--output-path',str(output)],check=True,timeout=90)

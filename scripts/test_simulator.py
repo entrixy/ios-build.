@@ -75,6 +75,57 @@ def retain_fixture_input_trace(device, *, review):
         print('Could not retain isolated native input trace:',type(error).__name__,flush=True)
 
 
+
+CONTACT_UI_TEST = 'EntrixyUITests/NavigationUITests/testContactPickerPopulatesSingleAndChosenMultipleNumberWithoutClosingTheObjectForm'
+CONTACT_RECEIPT = 'live-contact-server-receipt.json'
+
+
+def requires_contact_receipt(args):
+    # Explicit test selectors override the broad native/UI choice in xcodebuild.
+    return CONTACT_UI_TEST in args.test if args.test else not args.only_native
+
+
+def contact_receipt_path(device):
+    container = Path(subprocess.check_output(['xcrun','simctl','get_app_container',device,'com.entrixy.ios','data'],text=True,timeout=30).strip())
+    if not container.is_absolute() or not container.is_dir():
+        raise RuntimeError('Missing owned contact-test application container')
+    return container/'Library/Caches'/CONTACT_RECEIPT
+
+
+def read_contact_receipt(path):
+    if not path.is_file() or path.stat().st_size > 16_384:
+        raise RuntimeError('Missing bounded actual contact/server receipt')
+    value = json.loads(path.read_text())
+    flags = ['registered','created_verified','edited_verified','deleted_verified']
+    expected = {'kind','version','run_id','object_uuid','object_id','journal_entries',*flags}
+    if (type(value) is not dict or set(value) != expected
+            or value['kind'] != 'native-contact-server-flow'
+            or type(value['version']) is not int or value['version'] != 1
+            or any(type(value[key]) is not bool for key in flags)
+            or any(type(value[key]) is not int for key in ['object_id','journal_entries'])
+            or any(type(value[key]) is not str or len(value[key]) > 36 for key in ['run_id','object_uuid'])):
+        raise RuntimeError('Unexpected contact receipt schema; refusing to export private fields')
+    return value
+
+
+def verify_contact_receipt(value):
+    import uuid
+    uuid.UUID(value['run_id']); uuid.UUID(value['object_uuid'])
+    if (value['object_id'] <= 0 or value['journal_entries'] != 0
+            or not all(value[key] for key in ['registered','created_verified','edited_verified','deleted_verified'])):
+        raise RuntimeError('Actual native UI registration/create/edit/delete was not fully confirmed by server snapshots')
+
+
+def retain_contact_receipt(device, *, complete):
+    value = read_contact_receipt(contact_receipt_path(device))
+    destination = Path('.local-checks/ci')/('contact-server-complete.json' if complete else 'contact-server-focused.json')
+    destination.parent.mkdir(parents=True,exist_ok=True)
+    # A strict allowlist makes even an incomplete diagnostic safe to retain.
+    destination.write_text(json.dumps(value,indent=2)+'\n')
+    verify_contact_receipt(value)
+    print('Actual native contact selection -> registration -> create/edit/delete verified:',destination,flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     selection = parser.add_mutually_exclusive_group()
@@ -109,17 +160,23 @@ def main():
     runtimes = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'runtimes', '--json'], timeout=60))['runtimes']
     runtime = next(r['identifier'] for r in runtimes if r.get('isAvailable') and '.iOS-' in r['identifier'] and (r['version'] == sdk or r['version'].startswith(sdk + '.')))
     device = prepared_device(args.prepared_device,runtime) if args.prepared_device else create_booted_device('isolated unit tests', 'com.apple.CoreSimulator.SimDeviceType.iPhone-16', runtime, appearance='light')
-    result = Path('.local-checks/TestResults/combined-review.xcresult')
+    result = Path('.local-checks/TestResults')/('focused-tests.xcresult' if args.test and not args.checkpoint_assertions else 'combined-review.xcresult')
+    explicit_result = args.use_built_tests or args.review_captures or args.complete_suite or args.checkpoint_assertions
     tests_succeeded = False
+    contact_required = requires_contact_receipt(args)
     try:
-        if args.complete_suite or any('testContactPicker' in name for name in args.test):
+        if contact_required:
             # Only the disposable job-owned simulator receives these fixtures.
             # Production contact selection requires no address-book permission.
             subprocess.run(['xcrun','simctl','install',device,'.local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app'],check=True,timeout=60)
             subprocess.run(['xcrun','simctl','privacy',device,'grant','contacts','com.entrixy.ios'],check=True,timeout=30)
+            # Never accept a retained receipt from the earlier focus/full pass.
+            contact_receipt_path(device).unlink(missing_ok=True)
         command = ['xcodebuild', '-destination', 'id=' + device,
             '-parallel-testing-enabled', 'NO', 'test-without-building' if args.use_built_tests else 'test']
-        if args.review_captures or args.complete_suite or args.checkpoint_assertions:
+        # An exact built xctestrun avoids reopening the project/package graph
+        # inside the bounded XCTest startup window. Never rebuild or replay.
+        if explicit_result:
             result.parent.mkdir(parents=True,exist_ok=True)
             if result.exists():
                 raise RuntimeError('Review result already exists; do not mix test runs')
@@ -140,11 +197,13 @@ def main():
         # launch detection, assertions and the no-replay policy are unchanged.
         run_xctest(command,timeout=5400 if args.review_captures or args.complete_suite else 1800,
                    report_path=Path('.local-checks/ci/xctest-progress.json'))
+        if contact_required:
+            retain_contact_receipt(device,complete=args.complete_suite)
         tests_succeeded = True
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError, ValueError):
         # Retain the exact failed UI frame/hierarchy instead of guessing from a
         # different capture process. Diagnostics must not hide the test failure.
-        results = [result] if (args.review_captures or args.complete_suite or args.checkpoint_assertions) and result.exists() else list(Path('.local-checks/DerivedData/Logs/Test').glob('*.xcresult'))
+        results = [result] if explicit_result and result.exists() else list(Path('.local-checks/DerivedData/Logs/Test').glob('*.xcresult'))
         if results:
             result = max(results, key=lambda p: p.stat().st_mtime)
             destination = Path('.local-checks/ci/ui-failure-attachments')

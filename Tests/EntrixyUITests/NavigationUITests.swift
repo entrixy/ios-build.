@@ -815,6 +815,48 @@ final class NavigationUITests: XCTestCase {
         XCTAssertEqual(phone.value as? String,"+12025550125")
         // Selecting a different phone must preserve an already entered name.
         XCTAssertEqual(app.textFields["Название"].value as? String,"Entrixy Picker Regression Single")
+        // Continue through production UI and HTTPS. No control card or phone
+        // handoff is touched; this is a disposable owner-private phone entry.
+        let save = app.buttons["Сохранить"]
+        let row = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","object-settings-owner:")).firstMatch
+        func removeSyntheticEntry() {
+            if app.buttons["Отмена"].exists && app.buttons["Отмена"].isHittable { app.buttons["Отмена"].tap() }
+            guard row.exists else { return }
+            let remove = app.buttons.matching(NSPredicate(format:"label == %@","Удалить")).firstMatch
+            if !remove.exists || !remove.isHittable { bringFullyIntoView(row,in:app); row.tap() }
+            if remove.waitForExistence(timeout:10) {
+                bringFullyIntoView(remove,in:app)
+                if remove.isHittable { remove.tap() }
+                let confirm = app.buttons["dialog-confirm"]
+                if confirm.waitForExistence(timeout:10) && confirm.isHittable { confirm.tap() }
+            }
+        }
+        defer { if row.exists { removeSyntheticEntry() } }
+        bringFullyIntoView(save,in:app); XCTAssertTrue(save.isHittable); save.tap()
+        guard row.waitForExistence(timeout:45) else { XCTFail("Saving a picked contact did not create the server object"); return }
+        XCTAssertTrue(app.staticTexts["Entrixy Picker Regression Single"].exists)
+        XCTAssertTrue(waitForStable(row,in:app)); XCTAssertTrue(row.isEnabled); row.tap()
+        let edit = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","object-edit-owner:")).firstMatch
+        bringFullyIntoView(edit,in:app); XCTAssertTrue(edit.isHittable); edit.tap()
+        let name = app.textFields["Название"]
+        guard name.waitForExistence(timeout:10) else { XCTFail("Object edit form did not open"); return }
+        XCTAssertTrue(app.textFields["Номер для звонка"].waitForExistence(timeout:10))
+        XCTAssertEqual(app.textFields["Номер для звонка"].value as? String,"+12025550125")
+        name.tap()
+        name.typeText(String(repeating:XCUIKeyboardKey.delete.rawValue,count:(name.value as? String ?? "").count))
+        XCTAssertEqual(name.value as? String,"")
+        name.typeText("Entrixy Picker Regression Edited\n")
+        bringFullyIntoView(save,in:app); XCTAssertTrue(save.isHittable); save.tap()
+        guard app.staticTexts["Entrixy Picker Regression Edited"].waitForExistence(timeout:30) else { XCTFail("Server object edit did not complete"); return }
+        removeSyntheticEntry()
+        let removed = XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in !row.exists },object:nil)
+        XCTAssertEqual(XCTWaiter.wait(for:[removed],timeout:30),.completed)
+        let add = app.buttons["Добавить объект"]
+        let idle = XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in add.exists && add.isEnabled },object:nil)
+        XCTAssertEqual(XCTWaiter.wait(for:[idle],timeout:30),.completed)
+        bringFullyIntoView(add,in:app); XCTAssertTrue(waitForStable(add,in:app))
+        // The runner separately requires the read-only authenticated create,
+        // edit and empty-after-delete snapshot receipt, not just local labels.
     }
     func testActualWebhookEditorContainsAndroidFieldsAndAutomationRoute() {
         let app = launch("owner-expanded")

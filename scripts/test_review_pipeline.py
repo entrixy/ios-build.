@@ -13,12 +13,60 @@ import unittest
 from unittest.mock import patch
 import zlib
 from export_ui_review import export_review
-from test_simulator import review_test_products
+from test_simulator import review_test_products, requires_contact_receipt, read_contact_receipt, verify_contact_receipt, CONTACT_UI_TEST
 from capture_simulator import create_booted_device
 from prepare_review_simulator import prepared_device, runtime_metadata_before_scenarios
 
 
 class ReviewPipelineTests(unittest.TestCase):
+    def testSelectedBuiltNativeTestUsesExactProductsWithoutReopeningTheProject(self):
+        from test_simulator import main
+        target = 'EntrixyAppTests/OwnerRecoveryModelTests'
+        with tempfile.TemporaryDirectory() as root, contextlib.chdir(root):
+            products = Path('.local-checks/DerivedData/Build/Products')
+            products.mkdir(parents=True); (products/'original.xctestrun').write_text('fixture')
+            built = products/'original-complete.xctestrun'
+            def metadata(command,**kwargs):
+                if '--show-sdk-version' in command: return '26.2'
+                return json.dumps({'runtimes':[{'isAvailable':True,'identifier':'com.apple.CoreSimulator.SimRuntime.iOS-26-2','version':'26.2'}]})
+            args = ['test_simulator.py','--use-built-tests','--prepared-device','prepared.json','--keep-prepared-device','--test',target]
+            with patch('sys.argv',args), patch('test_simulator.subprocess.check_output',side_effect=metadata), patch('test_simulator.prepared_device',return_value='owned-device'), patch('test_simulator.review_test_products',return_value=built) as prepare, patch('test_simulator.run_xctest') as execute, patch('test_simulator.retain_fixture_input_trace'), patch('test_simulator.cleanup_device') as cleanup:
+                main()
+                command = execute.call_args.args[0]
+                self.assertIn('test-without-building',command)
+                self.assertIn('-xctestrun',command)
+                self.assertEqual(command[command.index('-xctestrun')+1],str(built))
+                self.assertNotIn('-project',command); self.assertNotIn('-scheme',command)
+                self.assertEqual(command[command.index('-resultBundlePath')+1],'.local-checks/TestResults/focused-tests.xcresult')
+                self.assertIn('-only-testing:'+target,command)
+                prepare.assert_called_once_with(products,capture=False)
+                cleanup.assert_not_called()
+
+    def testActualContactReceiptIsRequiredForBothWholeSuiteAndExactUISelection(self):
+        from types import SimpleNamespace
+        for selected,native,expected in [([],False,True),([],True,False),([CONTACT_UI_TEST],False,True),([CONTACT_UI_TEST],True,True),(['EntrixyAppTests/BackupTests'],False,False)]:
+            with self.subTest(selected=selected,native=native):
+                self.assertEqual(requires_contact_receipt(SimpleNamespace(test=selected,only_native=native)),expected)
+
+    def testContactReceiptRejectsLocalOnlyStateMissingAcksJournalActionsAndPrivateFields(self):
+        value = {'kind':'native-contact-server-flow','version':1,'run_id':'11111111-1111-4111-8111-111111111111',
+                 'object_uuid':'22222222-2222-4222-8222-222222222222','object_id':7,'registered':True,
+                 'created_verified':True,'edited_verified':True,'deleted_verified':True,'journal_entries':0}
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root)/'receipt.json'
+            path.write_text(json.dumps(value)); self.assertEqual(read_contact_receipt(path),value)
+            verify_contact_receipt(read_contact_receipt(path))
+            for key,rejected in [('registered',False),('created_verified',False),('edited_verified',False),('deleted_verified',False),('object_id',0),('journal_entries',1)]:
+                with self.subTest(key=key):
+                    invalid = dict(value); invalid[key] = rejected
+                    path.write_text(json.dumps(invalid))
+                    with self.assertRaises(RuntimeError): verify_contact_receipt(read_contact_receipt(path))
+            for extra in [dict(value,device_secret='must-not-be-exported'),dict(value,object_id=True)]:
+                path.write_text(json.dumps(extra))
+                with self.assertRaises(RuntimeError): read_contact_receipt(path)
+            path.unlink()
+            with self.assertRaises(RuntimeError): read_contact_receipt(path)
+
     def testHostedInitialMetadataStallRecoversOnceBeforeAnyDeviceOrScenario(self):
         events = []
         def metadata(*args,**kwargs):

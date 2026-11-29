@@ -56,6 +56,21 @@ private final class StageTwoStorage: StateStorage {
     func load() throws -> SavedState? { state }
     func save(_ state: SavedState) throws { self.state = state }
 }
+private struct ContactLiveReceiptObserver: ViewModifier {
+    @ObservedObject var model: AppModel
+    func body(content:Content) -> some View {
+        content
+            .onReceive(model.$owners) { owners in
+                ContactPickerLiveReceipt.observe(owners:owners,snapshots:model.ownerSnapshots,journalCount:model.journal.count)
+            }
+            .onReceive(model.$ownerSnapshots) { snapshots in
+                ContactPickerLiveReceipt.observe(owners:model.owners,snapshots:snapshots,journalCount:model.journal.count)
+            }
+            .onReceive(model.$journal) { journal in
+                ContactPickerLiveReceipt.observe(owners:model.owners,snapshots:model.ownerSnapshots,journalCount:journal.count)
+            }
+    }
+}
 struct StageTwoRoot: View {
     let route: StageTwoCapture
     @StateObject private var model: AppModel
@@ -67,6 +82,8 @@ struct StageTwoRoot: View {
     }
     @MainActor private static func makeModel(route:StageTwoCapture) -> AppModel {
         var state = SavedState(identity: Data(repeating: 83, count: 32), guests: [])
+        let liveContact = ContactPickerLiveReceipt.enabled
+        if liveContact { state = SavedState(identity:GuestCrypto.randomBytes(count:32),guests:[]) }
         if !route.isEmpty && (!route.isOwner || route == .mixedObjects) {
             let invite = try! GuestInvite.parse("https://controller.invalid/key#AAECAwQFBgcICQoLDA0ODxAREhMUFRYX" + String(repeating: "A", count: 43))
             let object = try! JSONDecoder().decode(GuestObject.self, from: Data(#"{"id":"7","numberID":7,"kind":"device","label":"Ворота во двор","avatarType":"preset:3"}"#.utf8))
@@ -136,7 +153,11 @@ struct StageTwoRoot: View {
         if route == .dataDeletion { ownerAPI = StageDeletionAPI() }
         else if route == .ownerRecoveryPending { ownerAPI = StageUnsupportedRecoveryAPI() }
         else { ownerAPI = OwnerAPI() }
-        let app = AppModel(storage:StageTwoStorage(state),ownerAPI:ownerAPI,privacyRouter:route == .networkPrivacy ? ServerPrivacyRouter() : nil)
+        let app = AppModel(storage:StageTwoStorage(state),ownerAPI:ownerAPI,privacyRouter:(route == .networkPrivacy || liveContact) ? ServerPrivacyRouter() : nil)
+        if liveContact {
+            do { try ContactPickerLiveReceipt.begin() }
+            catch { app.errorMessage = "Native contact receipt initialization failed" }
+        }
         if route == .promotion { app.promotions = AppPromotions(app:app,storage:StagePromotionStorage(),api:StagePromotionAPI()) }
         if route == .incomingMessage { app.messages = MessageManager(app:app,acknowledgements:StageMessageAcknowledgements()) }
         if route == .diagnostics {
@@ -159,6 +180,7 @@ struct StageTwoRoot: View {
         }
             .environmentObject(model)
             .preferredColorScheme(.light)
+            .modifier(ContactLiveReceiptObserver(model:model))
             .background(StageTwoInputProbe().frame(width:0,height:0))
             .task {
                 // Production RootView and screens; fixture data never calls resume/bind/send.
