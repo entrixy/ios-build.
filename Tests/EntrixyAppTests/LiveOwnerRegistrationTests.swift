@@ -28,6 +28,77 @@ private final class LiveRegistrationStorage: StateStorage {
             await model.deleteOwnerObject(server:server,objectID:object.id)
         }
     }
+    func testPendingRecoveryBackupMovesToNewPhoneBeforeRegistrationAndRestoresOriginalPausedKey() async throws {
+        let host = "entrixy.com", api = OwnerAPI()
+        let router = ServerPrivacyRouter(); defer { router.stop(); ServerSessionPolicy.shared.install({ _ in }) }
+        router.update(restricted:false,cellularAuthorized:false)
+        let started = await router.start(); XCTAssertTrue(started)
+        var original = try OwnerAccount(server:host)
+        try original.prepareResumableRegistration()
+        original.credentials = original.registrationReservation
+        original.registrationReservation = nil; original.registrationPhase = nil
+        let credentials = try XCTUnwrap(original.credentials)
+        var object = try OwnerObject(masterKey:original.masterKey,label:"Synthetic recovery backup",kind:"call",phone:"+12025550123")
+        object.numberID = 7; object.pending = nil; object.available = true
+        original.objects = [object]
+        var key = try OwnerIssuedKey(owner:original,label:"Original paused recovery guest",numberIDs:[7],welcome:"Original recovery welcome",nativeOnly:false,confirmation:true)
+        key.keyID = 21; key.pending = nil; key.state = .paused
+        original.issuedKeys = [key]
+        let link = try GuestInvite.parse(key.link(server:host,masterKey:original.masterKey,allowPaused:true).absoluteString)
+        var pending = original; pending.recoveryPlan = try OwnerRecoveryPlan(owner:original)
+        let sourceStore = LiveRegistrationStorage(SavedState(identity:GuestCrypto.randomBytes(count:32),guests:[],owners:[pending]))
+        let source = AppModel(storage:sourceStore); defer { source.suspend() }
+        let encrypted = try await BackupManager(app:source,refreshAfterRestore:false).export(password:"synthetic-recovery-password")
+        source.suspend()
+        let identity = GuestCrypto.randomBytes(count:32)
+        let targetStore = LiveRegistrationStorage(SavedState(identity:identity,guests:[]))
+        let target = AppModel(storage:targetStore); defer { target.suspend() }
+        func cleanActualSyntheticRows() async throws {
+            let snapshot: OwnerSnapshot
+            do { snapshot = try OwnerSnapshot.decode(await api.sync(server:host,credentials:credentials,fingerprint:target.backupFingerprint(server:host))) }
+            catch let failure as OwnerAPI.Failure where failure.status == 401 && failure.code == "auth" { return }
+            for row in snapshot.keyRows where (row["enabled"] as? Int) == 1 {
+                let body = try JSONSerialization.data(withJSONObject:["id":try OwnerObject.replyID(row["id"])])
+                _ = try await api.mutate(server:host,credentials:credentials,fingerprint:target.backupFingerprint(server:host),operation:.keyRevoke,body:body)
+            }
+            for row in snapshot.rows {
+                let body = try JSONSerialization.data(withJSONObject:["id":try OwnerObject.replyID(row["id"])])
+                _ = try await api.mutate(server:host,credentials:credentials,fingerprint:target.backupFingerprint(server:host),operation:.delete,body:body)
+            }
+        }
+        do {
+            let manager = BackupManager(app:target,refreshAfterRestore:false)
+            try await manager.inspect(encrypted,password:"synthetic-recovery-password")
+            await manager.restore()
+            XCTAssertNil(targetStore.state.pendingRestore)
+            XCTAssertEqual(target.owners.first?.recoveryPlan,pending.recoveryPlan)
+            let stillAbsent = try await api.registrationReservationIsAbsent(server:host,credentials:credentials)
+            XCTAssertTrue(stillAbsent,"Backup transfer must not register or bind a missing host")
+            let completed = await target.ownerRecovery.run(server:host,confirmed:true)
+            XCTAssertTrue(completed)
+            let restored = try XCTUnwrap(target.owners.first)
+            XCTAssertEqual(targetStore.state.identity,identity)
+            XCTAssertEqual(restored.credentials,original.credentials); XCTAssertEqual(restored.masterKey,original.masterKey)
+            XCTAssertEqual(try restored.recoveryArchives?.last?.sourceOwner(),original)
+            XCTAssertEqual(restored.issuedKeys?.first?.state,.paused)
+            let restoredKey = try XCTUnwrap(restored.issuedKeys?.first)
+            let before = try key.secrets(masterKey:original.masterKey), after = try restoredKey.secrets(masterKey:restored.masterKey)
+            XCTAssertEqual(after.userKey,before.userKey); XCTAssertEqual(after.bundleKey,before.bundleKey)
+            let guestAPI = GuestAPI(), fingerprint = GuestCrypto.hash(GuestCrypto.randomBytes(count:32))
+            try await guestAPI.bind(invite:link,fingerprint:fingerprint)
+            do { _ = try await guestAPI.bundle(invite:link,fingerprint:fingerprint); XCTFail("Recovered paused key became usable") }
+            catch let failure as GuestAPI.Failure { XCTAssertEqual(failure.status,403); XCTAssertEqual(failure.code,"paused") }
+            await target.setOwnerKeyMode(server:host,keyID:key.id,paused:false)
+            XCTAssertEqual(target.owners.first?.issuedKeys?.first?.state,.active)
+            let bundle = try await guestAPI.bundle(invite:link,fingerprint:fingerprint)
+            let contents = try JSONSerialization.jsonObject(with:bundle) as! [String:Any]
+            XCTAssertEqual(contents["welcome"] as? String,"Original recovery welcome")
+            let snapshot = try await guestAPI.snapshot(invite:link,fingerprint:fingerprint)
+            XCTAssertEqual(try GuestObjects.decode(bundle:bundle,snapshot:snapshot).first?.label,"Synthetic recovery backup")
+            XCTAssertEqual(sourceStore.state.owners,[pending])
+            try await cleanActualSyntheticRows()
+        } catch { try await cleanActualSyntheticRows(); throw error }
+    }
     func testRealOwnerAndGuestKeyLifecycleAcrossHTTPSWebSocketRelaunchAndEncryptedBackup() async throws {
         let host = "entrixy.com"
         let router = ServerPrivacyRouter(); defer { router.stop(); ServerSessionPolicy.shared.install({ _ in }) }
@@ -167,21 +238,32 @@ private final class LiveRegistrationStorage: StateStorage {
             _ = try await GuestAPI().bundle(invite:onward.invite,fingerprint:onwardFingerprint)
             let fingerprint = GuestCrypto.hash(targetStore.state.identity + Data(host.utf8))
             _ = try await GuestAPI().bundle(invite:received.invite,fingerprint:fingerprint)
+            let ownerCredentials = try XCTUnwrap(owner.owners.first?.credentials)
+            let ownerFingerprint = try owner.backupFingerprint(server:host)
+            let beforeRevoke = try OwnerSnapshot.decode(await OwnerAPI().sync(server:host,credentials:ownerCredentials,fingerprint:ownerFingerprint))
+            let rootID = try XCTUnwrap(key.keyID)
+            XCTAssertEqual(beforeRevoke.keyRows.count,2,"The synthetic owner must contain exactly the tested parent and descendant")
+            XCTAssertTrue(beforeRevoke.keyRows.contains { ($0["id"] as? Int) == rootID })
+            XCTAssertEqual(beforeRevoke.keyRows.filter { ($0["parent_key_id"] as? Int) == rootID }.count,1)
             await owner.revokeOwnerKey(server:host,keyID:key.id)
             XCTAssertEqual(owner.owners.first?.issuedKeys?.first?.state,.revoked)
+            let afterRevoke = try OwnerSnapshot.decode(await OwnerAPI().sync(server:host,credentials:ownerCredentials,fingerprint:ownerFingerprint))
+            XCTAssertTrue(afterRevoke.keyRows.isEmpty,"Revocation must actually remove both rows, not merely fail guest authentication")
+            // key_revoke_tree deletes the root and descendants. key_bundle
+            // deliberately hides removed rows with404/not_found, not403/disabled.
             do {
                 _ = try await GuestAPI().bundle(invite:onward.invite,fingerprint:onwardFingerprint)
                 XCTFail("A descendant retained access after revoking the parent key")
             } catch let error as GuestAPI.Failure {
-                XCTAssertEqual(error.status,403)
-                XCTAssertEqual(error.code,"disabled")
+                XCTAssertEqual(error.status,404)
+                XCTAssertEqual(error.code,"not_found")
             }
             do {
                 _ = try await GuestAPI().bundle(invite:received.invite,fingerprint:fingerprint)
                 XCTFail("Revoked key was accepted by the actual server")
             } catch let error as GuestAPI.Failure {
-                XCTAssertEqual(error.status,403)
-                XCTAssertEqual(error.code,"disabled")
+                XCTAssertEqual(error.status,404)
+                XCTAssertEqual(error.code,"not_found")
             }
             await target.refresh()
             XCTAssertEqual(target.guests.first?.id,received.id)

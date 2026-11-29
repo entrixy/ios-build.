@@ -1477,3 +1477,26 @@
 "ios_privacy_wifi_unavailable_personal" = "Cette version de l’application ne peut pas lire le nom du réseau Wi-Fi. L’autorisation de localisation ne change pas cette limitation. Les réseaux de votre sauvegarde sont conservés.";
 
 "ios_system_backup_server_recovery_pending" = "La sauvegarde a été transférée sur cet iPhone. La restauration des données du serveur est inachevée. Continuez dans Système.";
+
+"ios_recovery_title" = "Récupération de l’accès";
+"ios_recovery_confirm" = "Récupérer les objets et les clés du serveur à partir des données enregistrées ? Les données originales resteront dans l’application. Certains appareils, clés et réglages devront être vérifiés séparément.";
+"ios_recovery_start" = "Récupérer l’accès";
+"ios_recovery_continue" = "Poursuivre la récupération";
+"ios_recovery_working" = "Récupération de l’accès…";
+"ios_recovery_report" = "Résultat de la récupération";
+"ios_recovery_completed" = "Accès récupéré.";
+"ios_recovery_completed_review" = "Accès récupéré. Ouvrez le résultat pour vérifier les éléments restants.";
+"ios_recovery_stopped" = "Récupération arrêtée. Vous pouvez reprendre ici à l’étape enregistrée.";
+"ios_recovery_unsupported" = "Ce serveur ne prend pas encore en charge cette récupération. Les données originales sont conservées.";
+"ios_recovery_known" = "Le serveur reconnaît cet accès. Actualisez ses données avant la récupération.";
+"ios_recovery_storage_error" = "Impossible d’enregistrer la progression sur cet appareil. La récupération est arrêtée.";
+"ios_recovery_network_policy" = "Les réglages réseau empêchent cette connexion. Vérifiez-les et poursuivez la récupération.";
+"ios_recovery_server_busy" = "Le serveur est temporairement occupé. Patientez et poursuivez la récupération.";
+"ios_recovery_failed" = "Impossible de terminer la récupération. Les données originales et la progression sont conservées pour un nouvel essai.";
+"ios_recovery_object_count" = "Objets récupérés : %@";
+"ios_recovery_key_count" = "Clés récupérées : %@";
+"ios_recovery_manual_objects" = "Objets à vérifier manuellement";
+"ios_recovery_manual_keys" = "Clés à vérifier manuellement";
+"ios_recovery_account_review" = "Vérifiez l’adresse e-mail associée et le compte dans les réglages du serveur.";
+
+"ios_system_backup_transfer_stopped" = "Transfert arrêté. Les accès déjà transférés sont enregistrés. Revenez aux sauvegardes et touchez Continuer pour reprendre.";

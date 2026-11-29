@@ -15,6 +15,7 @@ enum StageTwoCapture: String, CaseIterable {
     case ownerBLEObjects = "owner-ble-objects"
     case ownerCallGuests = "owner-call-guests", ownerDeviceObjects = "owner-device-objects"
     case networkPrivacy = "network-privacy"
+    case ownerRecoveryPending = "owner-recovery-pending", ownerRecoveryReport = "owner-recovery-report"
     case diagnostics
     case keyAccepted = "key-accepted"
     case ownerIssued = "owner-issued"
@@ -33,7 +34,7 @@ enum StageTwoCapture: String, CaseIterable {
     var settingsTab: SettingsTab {
         switch self {
         case .guestKeys, .keyDetail, .addKey: return .keys
-        case .system, .codeSettings, .addServer, .networkPrivacy, .diagnostics, .dataDeletion: return .system
+        case .system, .codeSettings, .addServer, .networkPrivacy, .diagnostics, .dataDeletion, .ownerRecoveryPending, .ownerRecoveryReport: return .system
         case .sounds: return .sounds
         default: return .objects
         }
@@ -41,8 +42,13 @@ enum StageTwoCapture: String, CaseIterable {
     var mainTab: AppTab {
         switch self { case .guestControl, .ownerControl, .ownerConfirmation, .ownerCodeConfirmation, .keyAccepted, .incomingMessage, .promotion, .ownerPhoneRequest: return .control; case .ownerGuests, .delegatingGuests, .delegatingGuestsDeep, .ownerIssued, .ownerCallGuests: return .guests; case .journal: return .journal; default: return .settings }
     }
-    var isOwner: Bool { [.ownerObjects, .ownerGuests, .addServer, .ownerExpanded, .addObject, .objectDelete, .ownerControl, .mixedObjects, .ownerConfirmation, .ownerCodeConfirmation, .ownerBLEObjects, .ownerIssued, .promotion, .ownerCallGuests, .ownerDeviceObjects, .ownerPhoneRequest, .dataDeletion].contains(self) }
+    var isOwner: Bool { [.ownerObjects, .ownerGuests, .addServer, .ownerExpanded, .addObject, .objectDelete, .ownerControl, .mixedObjects, .ownerConfirmation, .ownerCodeConfirmation, .ownerBLEObjects, .ownerIssued, .promotion, .ownerCallGuests, .ownerDeviceObjects, .ownerPhoneRequest, .dataDeletion, .ownerRecoveryPending, .ownerRecoveryReport].contains(self) }
     var isEmpty: Bool { [.empty, .addKey, .deviceClaim].contains(self) }
+}
+private final class StageUnsupportedRecoveryAPI: OwnerTransport {
+    func register(server:String,accessCode:String) async throws -> OwnerCredentials { throw GuestCrypto.Failure.invalidEnvelope }
+    func sync(server:String,credentials:OwnerCredentials,fingerprint:String) async throws -> Data { Data(#"{"numbers":[],"keys":[]}"#.utf8) }
+    func mutate(server:String,credentials:OwnerCredentials,fingerprint:String,operation:OwnerOperation,body:Data) async throws -> Data { throw GuestCrypto.Failure.invalidEnvelope }
 }
 private final class StageTwoStorage: StateStorage {
     var state: SavedState
@@ -109,6 +115,12 @@ struct StageTwoRoot: View {
             if route == .dataDeletion {
                 var settings = OwnerServerSettings(); settings.accountEmail = "owner@example.test"; owner.serverSettings = settings
             }
+            if route == .ownerRecoveryPending { owner.recoveryPlan = try! OwnerRecoveryPlan(owner:owner) }
+            if route == .ownerRecoveryReport {
+                owner.objects = [try! OwnerObject(importing:object.id,numberID:7,kind:"device",cipher:object.cipher,wrappedKey:object.wrappedKey,masterKey:owner.masterKey)]
+                let plan = try! OwnerRecoveryPlan(owner:owner)
+                owner.objects = []; owner.recoveryArchives = [plan]
+            }
             state.owners = [owner]
         }
         if route == .mixedObjects, let owner = state.owners?.first, let object = owner.objects?.first, let guest = state.guests.first {
@@ -120,7 +132,7 @@ struct StageTwoRoot: View {
         // Each isolated UI profile starts independently of a preceding test's
         // hidden seven-tap developer setting. Production preferences are untouched.
         UserDefaults.standard.set(false,forKey:"entrixy.developerMode")
-        let ownerAPI: OwnerTransport = route == .dataDeletion ? StageDeletionAPI() : OwnerAPI()
+        let ownerAPI: OwnerTransport = route == .dataDeletion ? StageDeletionAPI() : (route == .ownerRecoveryPending ? StageUnsupportedRecoveryAPI() : OwnerAPI())
         let app = AppModel(storage:StageTwoStorage(state),ownerAPI:ownerAPI,privacyRouter:route == .networkPrivacy ? ServerPrivacyRouter() : nil)
         if route == .promotion { app.promotions = AppPromotions(app:app,storage:StagePromotionStorage(),api:StagePromotionAPI()) }
         if route == .incomingMessage { app.messages = MessageManager(app:app,acknowledgements:StageMessageAcknowledgements()) }

@@ -1477,3 +1477,26 @@
 "ios_privacy_wifi_unavailable_personal" = "此版本的应用无法读取 Wi-Fi 网络名称。位置权限无法改变这一限制。备份中的网络设置会保留。";
 
 "ios_system_backup_server_recovery_pending" = "备份已转移到此 iPhone。服务器数据恢复尚未完成。请在“系统”中继续。";
+
+"ios_recovery_title" = "恢复访问权限";
+"ios_recovery_confirm" = "是否使用已保存的数据恢复服务器上的对象和钥匙？原始数据将保留在应用中。部分设备、钥匙和设置需要单独检查。";
+"ios_recovery_start" = "恢复访问权限";
+"ios_recovery_continue" = "继续恢复";
+"ios_recovery_working" = "正在恢复访问权限…";
+"ios_recovery_report" = "恢复结果";
+"ios_recovery_completed" = "访问权限已恢复。";
+"ios_recovery_completed_review" = "访问权限已恢复。请打开结果检查其余项目。";
+"ios_recovery_stopped" = "恢复已停止。您可以在此从已保存的步骤继续。";
+"ios_recovery_unsupported" = "此服务器尚不支持此恢复方式。原始数据已保存。";
+"ios_recovery_known" = "服务器识别此访问权限。请先刷新其数据再恢复。";
+"ios_recovery_storage_error" = "无法在此设备上保存恢复进度。恢复已停止。";
+"ios_recovery_network_policy" = "网络设置阻止了此连接。请检查设置后继续恢复。";
+"ios_recovery_server_busy" = "服务器暂时繁忙。请稍候再继续恢复。";
+"ios_recovery_failed" = "无法完成恢复。原始数据和已保存的进度仍可用于重试。";
+"ios_recovery_object_count" = "已恢复对象：%@";
+"ios_recovery_key_count" = "已恢复钥匙：%@";
+"ios_recovery_manual_objects" = "需要手动检查的对象";
+"ios_recovery_manual_keys" = "需要手动检查的钥匙";
+"ios_recovery_account_review" = "请在服务器设置中检查关联邮箱和账户设置。";
+
+"ios_system_backup_transfer_stopped" = "传输已停止。已转移的访问权限已保存。请返回备份页面并点击“继续”以恢复传输。";

@@ -2,7 +2,7 @@ import SwiftUI
 import EntrixyCore
 
 struct ServerSettingsPrompt: Identifiable {
-    enum Action { case configure(String?, initial: String), forget(String) }
+    enum Action { case configure(String?, initial: String), forget(String), recover(String) }
     let id = UUID()
     let action: Action
 }
@@ -36,6 +36,7 @@ struct ServerSettingsSection: View {
                     if model.canSaveOwnerAccess(host) {
                         Button(ProductText.string("ios_server_save_access")) { Task { await model.retrySavingOwnerAccess(host) } }.buttonStyle(SecondaryActionStyle())
                     }
+                    OwnerRecoveryActions(server:host,recovery:model.ownerRecovery)
                 }.foregroundStyle(Brand.ink)
             }
         } header: { Text(ProductText.string("server_section")) }
@@ -68,6 +69,11 @@ struct ServerSettingsDialog: View {
     var body: some View {
         Group {
             switch prompt.action {
+            case .recover(let host):
+                AppConfirmationDialog(title:ProductText.string("ios_recovery_title"),message:ProductText.string("ios_recovery_confirm"),actionTitle:ProductText.string("ios_recovery_start"),cancel:close,confirm:{
+                    close()
+                    Task { await model.ownerRecovery.run(server:host,confirmed:true) }
+                })
             case .configure: configuration
             case .forget(let host):
                 AppConfirmationDialog(title:ProductText.string("server_forget_title"),message:ProductText.string("ios_server_forget_body",host) + (model.selectedOwnerServer == host ? "\n\n" + ProductText.string("server_forget_current") : ""),actionTitle:ProductText.string("server_forget"),destructive:true,cancel:close,confirm:{ if model.forgetOwnerServer(host) { close() } })
@@ -128,4 +134,58 @@ struct ServerSettingsDialog: View {
 
 extension View {
     func serverField() -> some View { padding(14).background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:DesignMetrics.actionRadius)) }
+}
+
+private struct OwnerRecoveryActions: View {
+    @EnvironmentObject private var model: AppModel
+    let server: String
+    @ObservedObject var recovery: OwnerRecoveryModel
+    private var owner: OwnerAccount? { model.owners.first { $0.server == server } }
+    var body: some View {
+        VStack(alignment:.leading,spacing:8) {
+            if recovery.activeServer == server {
+                ProgressView(ProductText.string("ios_recovery_working"))
+            }
+            if let message = recovery.messages[server] {
+                Text(message).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            }
+            if model.canOfferOwnerRecovery(server) {
+                Button(ProductText.string(owner?.recoveryPlan == nil ? "ios_recovery_start" : "ios_recovery_continue")) {
+                    if owner?.recoveryPlan != nil { Task { await recovery.run(server:server,confirmed:true) } }
+                    else { model.serverPrompt = ServerSettingsPrompt(action:.recover(server)) }
+                }.buttonStyle(SecondaryActionStyle()).accessibilityIdentifier("owner-recovery-" + server)
+            }
+            if let owner, let summary = try? OwnerRecoverySummary(owner:owner) {
+                NavigationLink { OwnerRecoveryReportScreen(summary:summary) } label: {
+                    Text(ProductText.string("ios_recovery_report"))
+                }.accessibilityIdentifier("owner-recovery-report-" + server)
+            }
+        }
+    }
+}
+
+private struct OwnerRecoveryReportScreen: View {
+    let summary: OwnerRecoverySummary
+    var body: some View {
+        List {
+            Section {
+                Text(ProductText.string("ios_recovery_object_count",String(summary.restoredObjects)))
+                Text(ProductText.string("ios_recovery_key_count",String(summary.restoredKeys)))
+                Text(ProductText.string(summary.needsReview ? "ios_recovery_completed_review" : "ios_recovery_completed"))
+                    .foregroundStyle(Brand.secondaryInk)
+            }
+            if !summary.manualObjects.isEmpty {
+                Section { ForEach(summary.manualObjects) { Text($0.label) } }
+                    header: { Text(ProductText.string("ios_recovery_manual_objects")) }
+            }
+            if !summary.manualKeys.isEmpty {
+                Section { ForEach(summary.manualKeys) { Text($0.label) } }
+                    header: { Text(ProductText.string("ios_recovery_manual_keys")) }
+            }
+            if summary.accountNeedsReview {
+                Section { Text(ProductText.string("ios_recovery_account_review")) }
+            }
+        }.compactListSections().navigationTitle(ProductText.string("ios_recovery_report"))
+            .navigationBarTitleDisplayMode(.inline)
+    }
 }

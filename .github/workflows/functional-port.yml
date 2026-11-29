@@ -66,6 +66,11 @@ jobs:
             --test EntrixyAppTests/ObjectContactPickerTests \
             --test EntrixyAppTests/SystemMessageLocalizationTests \
             --test EntrixyAppTests/BackupTests \
+            --test EntrixyAppTests/AndroidBackupMigrationTests \
+            --test EntrixyAppTests/OwnerRecoveryModelTests \
+            --test EntrixyAppTests/LiveOwnerRegistrationTests/testPendingRecoveryBackupMovesToNewPhoneBeforeRegistrationAndRestoresOriginalPausedKey \
+            --test EntrixyUITests/NavigationUITests/testPendingOwnerRecoveryRemainsAvailableAfterUnsupportedServerResponse \
+            --test EntrixyUITests/NavigationUITests/testOwnerRecoveryReportListsUnsupportedOriginalObjectAndReturnsToSystem \
             --test EntrixyUITests/NavigationUITests/testSystemSectionsRetainVisibleSpacingAroundHomeNetworkActions \
             --test EntrixyUITests/NavigationUITests/testPersonalSystemExplainsWiFiLimitationWithoutOfferingUselessPermission \
             --test EntrixyUITests/NavigationUITests/testInstalledAppIconUsesOriginalMarkOnTheActualHomeScreen \

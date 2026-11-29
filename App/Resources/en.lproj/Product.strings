@@ -1477,3 +1477,26 @@
 "ios_privacy_wifi_unavailable_personal" = "This version of the app cannot read the Wi-Fi network name. Location permission cannot change this. Networks from your backup are retained.";
 
 "ios_system_backup_server_recovery_pending" = "The backup has been transferred to this iPhone. Server data recovery is unfinished. Continue it under System.";
+
+"ios_recovery_title" = "Access recovery";
+"ios_recovery_confirm" = "Restore server objects and keys from saved data? The original data will remain in the app. Some devices, keys and settings will need separate review.";
+"ios_recovery_start" = "Recover access";
+"ios_recovery_continue" = "Continue recovery";
+"ios_recovery_working" = "Recovering access…";
+"ios_recovery_report" = "Recovery result";
+"ios_recovery_completed" = "Access recovered.";
+"ios_recovery_completed_review" = "Access recovered. Open the result to review the remaining items.";
+"ios_recovery_stopped" = "Recovery stopped. You can continue from the saved step here.";
+"ios_recovery_unsupported" = "This server does not support recovery yet. The original data is saved.";
+"ios_recovery_known" = "The server recognises this access. Refresh its data before recovery.";
+"ios_recovery_storage_error" = "Could not save recovery progress on this device. Recovery has stopped.";
+"ios_recovery_network_policy" = "Network settings prevent this connection. Check them and continue recovery.";
+"ios_recovery_server_busy" = "The server is temporarily busy. Wait and continue recovery.";
+"ios_recovery_failed" = "Could not complete recovery. The original data and saved progress remain available for another attempt.";
+"ios_recovery_object_count" = "Objects recovered: %@";
+"ios_recovery_key_count" = "Keys recovered: %@";
+"ios_recovery_manual_objects" = "Objects to review manually";
+"ios_recovery_manual_keys" = "Keys to review manually";
+"ios_recovery_account_review" = "Check the linked email and account settings in server settings.";
+
+"ios_system_backup_transfer_stopped" = "Transfer stopped. Access already transferred is saved. Return to backups and tap Continue to resume.";

@@ -44,6 +44,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var ownerBusy = false
     @Published private(set) var ownerSnapshots: [String: OwnerSnapshot] = [:]
     @Published private(set) var ownerMessages: [String: String] = [:]
+    private(set) var backupRestoreGeneration = UUID()
+    @Published private(set) var ownerRecoveryEligible = Set<String>()
+    lazy var ownerRecovery = OwnerRecoveryModel(app:self,api:ownerAPI)
     @Published private(set) var ownerObjectMessages: [UUID: String] = [:]
     private let ownerAPI: OwnerTransport
     @Published private(set) var ownerKeyMessages: [UUID: String] = [:]
@@ -643,8 +646,13 @@ final class AppModel: ObservableObject {
         pendingRestore = plan
         do { try save(guests) } catch { pendingRestore = previous; throw error }
     }
+    func backupRestoreCanContinue(_ token: UUID) -> Bool {
+        token == backupRestoreGeneration && storageReady && foreground && !appLocked &&
+            !localDataErased && ownerBusy && busy && pendingRestore != nil
+    }
     func beginBackupRestore() throws {
         guard storageReady, foreground, !appLocked, !ownerBusy, !busy else { throw BackupFailure.busy }
+        backupRestoreGeneration = UUID()
         ownerBusy = true; busy = true
         let wasForeground = foreground
         ownerControl.suspend()
@@ -653,6 +661,7 @@ final class AppModel: ObservableObject {
         foreground = wasForeground
     }
     func endBackupRestore(refresh: Bool = true) {
+        backupRestoreGeneration = UUID()
         ownerBusy = false; busy = false
         guard refresh, foreground else { return }
         ownerControl.resume()
@@ -665,10 +674,21 @@ final class AppModel: ObservableObject {
     func claimBackupOwner(_ owner: OwnerAccount, dryRun: Bool) async throws {
         guard let credentials = owner.credentials else { return }
         let body = try JSONSerialization.data(withJSONObject: dryRun ? ["dry_run": 1] : [:])
-        let bytes = try await ownerAPI.mutate(server: owner.server, credentials: credentials,
-            fingerprint: backupFingerprint(server: owner.server), operation: .hostClaim, body: body)
-        guard let json = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
-              (json["ok"] as? NSNumber)?.boolValue == true else { throw BackupFailure.invalidPayload }
+        do {
+            let bytes = try await ownerAPI.mutate(server: owner.server, credentials: credentials,
+                fingerprint: backupFingerprint(server: owner.server), operation: .hostClaim, body: body)
+            guard let json = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+                  (json["ok"] as? NSNumber)?.boolValue == true else { throw BackupFailure.invalidPayload }
+        } catch let error as OwnerAPI.Failure {
+            // A frozen recovery can predate registration. Keep the full transfer
+            // preflight: only an explicitly supported read-only absence probe can
+            // replace a claim, never a generic authentication failure.
+            guard error.status == 401, error.code == "auth", let recovery = owner.recoveryPlan else { throw error }
+            try recovery.validate(owner:owner)
+            guard try await ownerAPI.registrationReservationIsAbsent(server:owner.server,credentials:credentials) else { throw error }
+            // No access exists to move or evict. The frozen plan still disables
+            // ordinary use and must be explicitly continued after local import.
+        }
     }
     func activateBackupOwner(_ owner: OwnerAccount, plan: BackupRestorePlan) throws {
         var updated = owners
@@ -848,6 +868,53 @@ final class AppModel: ObservableObject {
             incomingMessages = previousIncoming; outgoingMessages = previousOutgoing
             delegatedJournalLedger = previousLedger; ownerGuestDefaults = previousDefaults; companies = previousCompanies; androidArchives = previousArchives; selectedOwnerServer = previousServer; throw error
         }
+    }
+
+    func canOfferOwnerRecovery(_ server: String) -> Bool {
+        guard canManageGuestAccess, !busy, !ownerBusy,
+              let owner = owners.first(where:{ $0.server == server }), owner.credentials != nil,
+              owner.ownershipLost != true, owner.serverSettings?.deletionReceipt == nil else { return false }
+        return owner.recoveryPlan != nil || ownerRecoveryEligible.contains(server)
+    }
+    func beginOwnerRecoveryOperation(_ server: String) throws -> OwnerAccount {
+        guard canOfferOwnerRecovery(server), !localDataErased,
+              activeOwnerAction?.server != server, !ownerControl.hasPendingAction(server:server),
+              let owner = owners.first(where:{ $0.server == server }) else { throw BackupFailure.busy }
+        ownerBusy = true
+        ownerControl.removeServer(server,unavailable:true)
+        automaticPermits = automaticPermits.filter { if case .owned(let host,_) = $0.key { return host != server }; return true }
+        return owner
+    }
+    func ownerRecoveryCanContinue(_ server: String, credentials: OwnerCredentials) -> Bool {
+        canManageGuestAccess && ownerBusy && !localDataErased && owners.contains {
+            $0.server == server && $0.credentials == credentials && $0.ownershipLost != true
+        }
+    }
+    func persistOwnerRecoveryStep(_ value: OwnerAccount) throws {
+        guard let credentials = value.credentials, ownerRecoveryCanContinue(value.server,credentials:credentials),
+              let index = owners.firstIndex(where:{ $0.server == value.server }),
+              owners[index].masterKey == value.masterKey else { throw OwnerRecoveryExecutor.Failure.stopped }
+        let previous = owners[index]
+        guard (previous.recoveryArchives ?? []).allSatisfy({ (value.recoveryArchives ?? []).contains($0) }) else { throw BackupFailure.conflictingAccess }
+        if let old = previous.recoveryPlan {
+            if let next = value.recoveryPlan {
+                guard old.id == next.id, old.sourceSnapshot == next.sourceSnapshot,
+                      old.preparedKeys.allSatisfy({ next.preparedKeys.contains($0) }),
+                      old.restoredObjects.allSatisfy({ next.restoredObjects.contains($0) }),
+                      old.restoredKeys.allSatisfy({ next.restoredKeys.contains($0) }) else { throw BackupFailure.conflictingAccess }
+            } else {
+                guard (value.recoveryArchives ?? []).contains(old) else { throw BackupFailure.conflictingAccess }
+            }
+        }
+        try value.validate()
+        var updated = owners; updated[index] = value
+        try saveOwners(updated,recoveryTransition:true)
+        ownerSnapshots.removeValue(forKey:value.server)
+        if value.recoveryPlan == nil { ownerRecoveryEligible.remove(value.server); ownerMessages.removeValue(forKey:value.server) }
+    }
+    func endOwnerRecoveryOperation() {
+        ownerBusy = false
+        if foreground && !appLocked && pendingRestore == nil { ownerControl.resume() }
     }
 
     private func saveOwners(_ updated: [OwnerAccount], preferences: ObjectCatalogPreferences? = nil, recoveryTransition: Bool = false) throws {
@@ -1271,10 +1338,13 @@ final class AppModel: ObservableObject {
                 ownerDelegationMessages.removeValue(forKey: key.id)
             }
             ownerSnapshots[host] = snapshot
+            ownerRecoveryEligible.remove(host)
             ownerMessages.removeValue(forKey: host)
             if fulfillDelegations { await fulfillVerifiedDelegations(server: host) }
         } catch {
-            let code = (error as? OwnerAPI.Failure)?.code
+            let failure = error as? OwnerAPI.Failure
+            let code = failure?.code
+            if failure?.status == 401 && code == "auth" { ownerRecoveryEligible.insert(host) }
             if ["evicted", "wrong_device", "bad_fp"].contains(code ?? "") { recordOwnerAccessLoss(host) }
             ownerMessages[host] = ["evicted", "wrong_device", "bad_fp"].contains(code ?? "")
                 ? "Доступ закреплён за другим устройством. Нужен явный перенос доступа."
@@ -2004,6 +2074,8 @@ final class AppModel: ObservableObject {
     }
 
     func suspend(preserveAutomation: Bool = false) {
+        backupRestoreGeneration = UUID()
+        ownerRecovery.pause()
         backgroundMonitoring = false; backgroundActionScope = nil
         incomingMessagePromptID = nil; localTaskDialogs.removeAll()
         diagnosticConsentPrompt = false; diagnostics.pause(); promotions.pause(); remoteNotifications.pause()
@@ -2804,6 +2876,8 @@ extension AppModel {
 
 extension AppModel {
     func entryDidBackground(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        backupRestoreGeneration = UUID()
+        ownerRecovery.pause()
         entryLockPolicy.background(now: now)
     }
     func entryRequiresUnlock(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
@@ -2811,7 +2885,7 @@ extension AppModel {
     }
     func checkEntryLock(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         appLocked = entryRequiresUnlock(now: now)
-        if appLocked { authorizedIntent = nil }
+        if appLocked { authorizedIntent = nil; backupRestoreGeneration = UUID(); ownerRecovery.pause() }
     }
     func unlockApplication(code: String) async throws -> Bool {
         guard appLocked else { return true }

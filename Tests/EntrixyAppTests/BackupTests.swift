@@ -19,7 +19,15 @@ private final class BackupOwnerAPI: OwnerTransport {
     var failServer: String?
     var claimError: Error?
     var syncServers: [String] = []
+    var absentReservations = Set<String>()
+    var probeServers: [String] = []
+    var allowProbe = true
+    func registrationReservationIsAbsent(server:String,credentials:OwnerCredentials) async throws -> Bool {
+        probeServers.append(server)
+        return allowProbe && absentReservations.contains(server)
+    }
     var beforeClaim: (() -> Void)?
+    var beforeDryRun: (() -> Void)?
     func register(server: String, accessCode: String) async throws -> OwnerCredentials { throw BackupFailure.invalidPayload }
     func sync(server: String, credentials: OwnerCredentials, fingerprint: String) async throws -> Data { syncServers.append(server); throw BackupFailure.invalidPayload }
     func mutate(server: String, credentials: OwnerCredentials, fingerprint: String, operation: OwnerOperation, body: Data) async throws -> Data {
@@ -27,9 +35,10 @@ private final class BackupOwnerAPI: OwnerTransport {
         let json = try JSONSerialization.jsonObject(with: body) as! [String: Any]
         let dry = json["dry_run"] as? Int == 1
         calls.append((server, dry))
+        if absentReservations.contains(server) { throw OwnerAPI.Failure(status:401,code:"auth") }
         if let claimError { throw claimError }
         if server == failServer { throw URLError(.notConnectedToInternet) }
-        if !dry { beforeClaim?() }
+        if dry { beforeDryRun?() } else { beforeClaim?() }
         return Data(#"{"ok":1,"claim":"moved"}"#.utf8)
     }
 }
@@ -163,6 +172,92 @@ final class BackupTests: XCTestCase {
         store.beforeSave = nil; await manager.restore()
         XCTAssertEqual(api.calls.count,claims); XCTAssertNil(app.backupPlan()); XCTAssertEqual(try sounds.backupMaterial(),material)
         XCTAssertEqual(store.state?.identity,targetIdentity)
+    }
+    func testPendingRecoveryOfAbsentRegistrationStillChecksEveryOwnerBeforeAnyMove() async throws {
+        var original = try source()
+        original.owners![0].recoveryPlan = try OwnerRecoveryPlan(owner:original.owners![0])
+        let store = BackupStorage(SavedState(identity:targetIdentity,guests:[])), api = BackupOwnerAPI()
+        api.absentReservations.insert("first.invalid"); api.failServer = "second.invalid"
+        let app = AppModel(storage:store,ownerAPI:api); defer { app.suspend() }
+        let manager = BackupManager(app:app,refreshAfterRestore:false)
+        try await inspect(original,manager:manager)
+        await manager.restore()
+        XCTAssertEqual(api.probeServers,["first.invalid"])
+        XCTAssertEqual(api.calls.map(\.0),["first.invalid","second.invalid"])
+        XCTAssertTrue(api.calls.allSatisfy(\.1)); XCTAssertTrue(app.owners.isEmpty)
+        XCTAssertEqual(store.state?.identity,targetIdentity)
+        XCTAssertNotNil(store.state?.pendingRestore)
+        api.failServer = nil
+        await manager.restore()
+        XCTAssertNil(store.state?.pendingRestore)
+        let owner = try XCTUnwrap(app.owners.first { $0.server == "first.invalid" })
+        XCTAssertEqual(owner.recoveryPlan,original.owners![0].recoveryPlan)
+        XCTAssertEqual(owner.masterKey,original.owners![0].masterKey)
+        XCTAssertEqual(store.state?.identity,targetIdentity)
+        XCTAssertEqual(api.probeServers,["first.invalid","first.invalid","first.invalid"])
+    }
+    func testUnknownRegistrationWithoutSupportedProbeNeverBypassesPreflight() async throws {
+        var original = try source()
+        original.owners![0].recoveryPlan = try OwnerRecoveryPlan(owner:original.owners![0])
+        let store = BackupStorage(SavedState(identity:targetIdentity,guests:[])), api = BackupOwnerAPI()
+        api.absentReservations.insert("first.invalid"); api.allowProbe = false
+        let app = AppModel(storage:store,ownerAPI:api); defer { app.suspend() }
+        let manager = BackupManager(app:app,refreshAfterRestore:false)
+        try await inspect(original,manager:manager)
+        await manager.restore()
+        XCTAssertEqual(api.calls.count,1); XCTAssertTrue(api.calls.allSatisfy(\.1))
+        XCTAssertTrue(app.owners.isEmpty); XCTAssertNotNil(store.state?.pendingRestore)
+        XCTAssertEqual(store.state?.identity,targetIdentity)
+    }
+    func testCancellationAndBackgroundKeepCurrentAcknowledgementButStopRemainingMovesUntilExplicitRelaunch() async throws {
+        for background in [false,true] {
+            let original = try source(guests:true), store = BackupStorage(SavedState(identity:targetIdentity,guests:[]))
+            let api = BackupOwnerAPI(), mover = BackupGuestMover()
+            let app = AppModel(storage:store,ownerAPI:api)
+            let manager = BackupManager(app:app,guestMover:mover,refreshAfterRestore:false)
+            try await inspect(original,manager:manager)
+            api.beforeClaim = {
+                if background { app.entryDidBackground() }
+                else { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+            let task = Task { await manager.restore() }; await task.value
+            XCTAssertEqual(api.calls.filter { !$0.1 }.map(\.0),["first.invalid"])
+            XCTAssertEqual(mover.calls,0)
+            XCTAssertEqual(store.state?.pendingRestore?.restoredOwners,["first.invalid"])
+            XCTAssertEqual(store.state?.owners?.map(\.server),["first.invalid"])
+            XCTAssertEqual(store.state?.identity,targetIdentity)
+            XCTAssertFalse(manager.busy); XCTAssertFalse(app.ownerBusy)
+            app.suspend(); api.beforeClaim = nil
+            let reopened = AppModel(storage:store,ownerAPI:api); defer { reopened.suspend() }
+            let continuation = BackupManager(app:reopened,guestMover:mover,refreshAfterRestore:false)
+            await continuation.restore()
+            XCTAssertNil(store.state?.pendingRestore)
+            XCTAssertEqual(api.calls.filter { !$0.1 }.map(\.0),["first.invalid","second.invalid"])
+            XCTAssertEqual(mover.calls,1); XCTAssertEqual(store.state?.identity,targetIdentity)
+        }
+    }
+    func testStoppingDuringPreflightNeverMovesAnyAccessOrCompletesPreflight() async throws {
+        for background in [false,true] {
+            let store = BackupStorage(SavedState(identity:targetIdentity,guests:[])), api = BackupOwnerAPI()
+            let app = AppModel(storage:store,ownerAPI:api); defer { app.suspend() }
+            let manager = BackupManager(app:app,refreshAfterRestore:false)
+            try await inspect(source(),manager:manager)
+            api.beforeDryRun = {
+                if background { app.entryDidBackground() }
+                else { withUnsafeCurrentTask { $0?.cancel() } }
+            }
+            let task = Task { await manager.restore() }; await task.value
+            XCTAssertEqual(api.calls.count,1); XCTAssertTrue(api.calls.allSatisfy(\.1))
+            XCTAssertTrue(app.owners.isEmpty)
+            XCTAssertEqual(store.state?.pendingRestore?.preflightDone,false)
+            XCTAssertEqual(store.state?.pendingRestore?.restoredOwners,[])
+            XCTAssertEqual(store.state?.identity,targetIdentity)
+        }
+    }
+    func testCancelledTransportShowsSavedContinuationInsteadOfANetworkFailure() {
+        for error in [CancellationError() as Error,URLError(.cancelled),BackupFailure.interrupted] {
+            XCTAssertEqual(BackupManager.restoreFailureMessage(error),ProductText.string("ios_system_backup_transfer_stopped"))
+        }
     }
     private func source(guests: Bool = false) throws -> SavedState {
         let credentials = try OwnerCredentials(deviceID: String(repeating: "a", count: 32), deviceSecret: String(repeating: "b", count: 64))

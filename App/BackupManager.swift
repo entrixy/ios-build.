@@ -145,7 +145,7 @@ struct BackupRestorePlan: Codable {
 }
 
 enum BackupFailure: Error {
-    case invalidPayload, conflictingAccess, noAccess, busy, pendingAccess
+    case invalidPayload, conflictingAccess, noAccess, busy, pendingAccess, interrupted
 }
 
 @MainActor
@@ -207,6 +207,7 @@ final class BackupManager: ObservableObject {
 
     func restore() async {
         guard !busy else { return }
+        guard !Task.isCancelled else { message = ProductText.string("ios_system_backup_transfer_stopped"); return }
         do {
             if app.backupPlan() == nil {
                 guard let payload = preview else { return }
@@ -219,18 +220,26 @@ final class BackupManager: ObservableObject {
         busy = true; message = nil
         defer { busy = false; app.endBackupRestore(refresh: refreshAfterRestore); updateProgress() }
         guard var plan = app.backupPlan() else { return }
+        let generation = app.backupRestoreGeneration
+        func active() throws {
+            guard !Task.isCancelled, app.backupRestoreCanContinue(generation) else { throw BackupFailure.interrupted }
+        }
         var audioStage: AppSoundCenter.RestoreStage?
         defer { if let audioStage { sounds.discardUnusedRestore(audioStage) } }
         do {
+            try active()
             try app.validateRestoreConflicts(plan.payload)
             if let material = plan.payload.eventSounds { audioStage = try sounds.prepareRestore(material) }
             // Re-check remaining owners on every explicit resume as well.
             for owner in plan.payload.owners where owner.credentials != nil && !plan.restoredOwners.contains(owner.server) {
+                try active()
                 try await app.claimBackupOwner(owner, dryRun: true)
             }
+            try active()
             plan.preflightDone = true
             try app.saveBackupPlan(plan)
             for owner in plan.payload.owners where !plan.restoredOwners.contains(owner.server) {
+                try active()
                 if owner.credentials != nil { try await app.claimBackupOwner(owner, dryRun: false) }
                 plan.restoredOwners.append(owner.server)
                 // Access and its checkpoint are committed together; other servers stay untouched.
@@ -238,6 +247,7 @@ final class BackupManager: ObservableObject {
                 updateProgress()
             }
             for guest in plan.payload.guests where !plan.restoredGuests.contains(guest.id) {
+                try active()
                 let old = try MigrationFingerprint.ios(identity: plan.payload.sourceIdentity, server: guest.invite.server)
                 let new = try app.backupFingerprint(server: guest.invite.server)
                 try await guestMover.move(invite: guest.invite, oldFingerprint: old, newFingerprint: new)
@@ -246,12 +256,14 @@ final class BackupManager: ObservableObject {
                 updateProgress()
             }
             for source in plan.payload.androidGuests ?? [] where !(plan.restoredAndroidGuests ?? []).contains(source.id) {
+                try active()
                 let newFingerprint = try app.backupFingerprint(server:source.identity.server)
                 if !(plan.movedAndroidGuests ?? []).contains(source.id) {
                     try await guestMover.move(identity:source.identity,oldFingerprint:source.oldFingerprint,newFingerprint:newFingerprint)
                     plan.movedAndroidGuests = (plan.movedAndroidGuests ?? []) + [source.id]
                     try app.saveBackupPlan(plan)
                 }
+                try active()
                 let invite = try await guestMover.recover(identity:source.identity,bundleKey:source.bundleKey,recipient:source.recipient,fingerprint:newFingerprint)
                 guard invite == nil || invite?.id == source.id else { throw BackupFailure.invalidPayload }
                 plan.restoredAndroidGuests = (plan.restoredAndroidGuests ?? []) + [source.id]
@@ -259,6 +271,7 @@ final class BackupManager: ObservableObject {
                 else { try app.activatePendingAndroidGuest(source,plan:plan) }
                 updateProgress()
             }
+            try active()
             if let audioStage { try sounds.commitRestore(audioStage,commitAccess:{ try app.finishBackupRestore(plan) }) }
             else { try app.finishBackupRestore(plan) }
             preview = nil
@@ -277,6 +290,10 @@ final class BackupManager: ObservableObject {
     /// Do not expose server responses, credentials or filenames in the dialog.
     /// The durable plan is retained for every failure, including lost replies.
     static func restoreFailureMessage(_ error: Error) -> String {
+        if case BackupFailure.interrupted = error { return ProductText.string("ios_system_backup_transfer_stopped") }
+        if error is CancellationError || (error as? URLError)?.code == .cancelled {
+            return ProductText.string("ios_system_backup_transfer_stopped")
+        }
         let code = (error as? OwnerAPI.Failure)?.code ?? (error as? GuestAPI.Failure)?.code
         let reason: String
         switch code {

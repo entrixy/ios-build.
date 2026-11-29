@@ -19,6 +19,14 @@ final class SystemMessageLocalizationTests: XCTestCase {
             XCTAssertEqual(ProductText.systemMessage(value,language:"ru"),value)
         }
     }
+    func testUnverifiedRecipientStatusUsesPlainAccessLanguageWithoutChangingStoredText() {
+        let raw = "Проверка получателя пока не прошла. Поручительство за непроверенный ключ не отправлялось."
+        XCTAssertEqual(ProductText.systemMessage(raw,language:"ru"),"Проверка получателя пока не прошла. Запрос на передачу доступа не отправлялся.")
+        for language in ["en","de","es","fr","pt","zh"] {
+            XCTAssertNotEqual(ProductText.systemMessage(raw,language:language),raw,language)
+        }
+        XCTAssertTrue(raw.contains("Поручительство"))
+    }
     func testCommandUncertaintyAndControllerRefusalUseTheSelectedLanguageWithoutChangingRawStatus() {
         let raw = "Результат Bluetooth-команды неизвестен. Автоматического повтора не будет."
         XCTAssertEqual(ProductText.systemMessage(raw,language:"ru"),raw)

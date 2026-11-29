@@ -5,6 +5,7 @@ import XCTest
     var known = false
     var supports = true
     var initialError: Error?
+    var beforeSync: (() -> Void)?
     var lose = Set<String>()
     var registrations = 0
     var requests: [(String,Data)] = []
@@ -19,6 +20,7 @@ import XCTest
         return reservation
     }
     func sync(server: String,credentials: OwnerCredentials,fingerprint: String) async throws -> Data {
+        beforeSync?()
         if let initialError { throw initialError }
         guard known else { throw OwnerAPI.Failure(status:401,code:"auth") }
         return try JSONSerialization.data(withJSONObject:["numbers":rows,"keys":keys])
@@ -145,4 +147,18 @@ import XCTest
         catch OwnerRecoveryExecutor.Failure.alreadyKnown { }
         XCTAssertEqual(known.registrations,0); XCTAssertTrue(known.requests.isEmpty)
     }
+    func testTaskCancellationDuringReadOnlyProbeNeverRegistersOrWritesCheckpoint() async throws {
+        let owner = try fixture(), api = RecoveryAPI()
+        api.beforeSync = { withUnsafeCurrentTask { $0?.cancel() } }
+        let task = Task { () -> Bool in
+            do {
+                _ = try await OwnerRecoveryExecutor.run(owner:owner,fingerprint:fingerprint,api:api,checkpoint:{ _ in XCTFail("Cancelled operation wrote a checkpoint") })
+                return false
+            } catch OwnerRecoveryExecutor.Failure.stopped { return true }
+            catch { XCTFail("Unexpected cancellation result: \(error)"); return false }
+        }
+        let stopped = await task.value
+        XCTAssertTrue(stopped); XCTAssertEqual(api.registrations,0); XCTAssertTrue(api.requests.isEmpty)
+    }
+
 }

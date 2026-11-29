@@ -7,7 +7,7 @@ import Foundation
     public static func run(owner original: OwnerAccount, fingerprint: String, api: OwnerTransport,
                            checkpoint: (OwnerAccount) throws -> Void,
                            shouldContinue: () -> Bool = { true }) async throws -> OwnerAccount {
-        func active() throws { guard shouldContinue() else { throw Failure.stopped } }
+        func active() throws { guard !Task.isCancelled, shouldContinue() else { throw Failure.stopped } }
         try active(); try original.validate()
         guard let credentials = original.credentials, original.ownershipLost != true,
               fingerprint.utf8.count == 64,

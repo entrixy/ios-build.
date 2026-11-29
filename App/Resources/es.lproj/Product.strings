@@ -1477,3 +1477,26 @@
 "ios_privacy_wifi_unavailable_personal" = "Esta versión de la aplicación no puede leer el nombre de la red Wi-Fi. El permiso de ubicación no cambia esta limitación. Se conservan las redes de la copia de seguridad.";
 
 "ios_system_backup_server_recovery_pending" = "La copia se ha transferido a este iPhone. La recuperación de los datos del servidor no ha terminado. Continúe en Sistema.";
+
+"ios_recovery_title" = "Recuperación del acceso";
+"ios_recovery_confirm" = "¿Recuperar los objetos y las llaves del servidor con los datos guardados? Los datos originales permanecerán en la aplicación. Algunos dispositivos, llaves y ajustes requieren una revisión aparte.";
+"ios_recovery_start" = "Recuperar acceso";
+"ios_recovery_continue" = "Continuar recuperación";
+"ios_recovery_working" = "Recuperando acceso…";
+"ios_recovery_report" = "Resultado de la recuperación";
+"ios_recovery_completed" = "Acceso recuperado.";
+"ios_recovery_completed_review" = "Acceso recuperado. Abra el resultado para revisar los elementos pendientes.";
+"ios_recovery_stopped" = "Recuperación detenida. Puede continuar aquí desde el paso guardado.";
+"ios_recovery_unsupported" = "Este servidor aún no admite esta recuperación. Los datos originales están guardados.";
+"ios_recovery_known" = "El servidor reconoce este acceso. Actualice sus datos antes de la recuperación.";
+"ios_recovery_storage_error" = "No se pudo guardar el progreso en este dispositivo. La recuperación se ha detenido.";
+"ios_recovery_network_policy" = "Los ajustes de red impiden esta conexión. Revíselos y continúe la recuperación.";
+"ios_recovery_server_busy" = "El servidor está ocupado temporalmente. Espere y continúe la recuperación.";
+"ios_recovery_failed" = "No se pudo completar la recuperación. Los datos originales y el progreso se conservan para otro intento.";
+"ios_recovery_object_count" = "Objetos recuperados: %@";
+"ios_recovery_key_count" = "Llaves recuperadas: %@";
+"ios_recovery_manual_objects" = "Objetos para revisión manual";
+"ios_recovery_manual_keys" = "Llaves para revisión manual";
+"ios_recovery_account_review" = "Revise el correo vinculado y la cuenta en los ajustes del servidor.";
+
+"ios_system_backup_transfer_stopped" = "Transferencia detenida. Los accesos ya transferidos están guardados. Vuelva a las copias de seguridad y pulse Continuar para reanudar.";

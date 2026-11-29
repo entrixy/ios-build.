@@ -50,6 +50,7 @@ enum ProductText {
     // Preserve recognition of existing operation statuses while presenting
     // clearer wording. These aliases never rewrite stored state or user text.
     private static let legacyTransferPhrases = [
+        "Проверка получателя пока не прошла. Поручительство за непроверенный ключ не отправлялось.":"ios_system_pass_recipient_not_verified",
         "Связка пока не подтверждена. Исходный ключ и данные получателя сохранены.":"ios_system_restore_bundle_pending",
         "Результат передачи связки пока не подтверждён. Обновление не повторяет запрос.":"ios_system_bundle_transfer_check_only",
         "Не удалось сохранить связку. На сервер она не отправлялась.":"ios_system_bundle_save_not_sent",

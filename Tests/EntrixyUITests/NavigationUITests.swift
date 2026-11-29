@@ -981,6 +981,31 @@ final class NavigationUITests: XCTestCase {
         assertBottom(app,["control","settings","guests","journal"])
     }
 
+    func testPendingOwnerRecoveryRemainsAvailableAfterUnsupportedServerResponse() {
+        let app = launch("owner-recovery-pending")
+        let resume = app.buttons["owner-recovery-controller.invalid"]
+        bringFullyIntoView(resume,in:app)
+        XCTAssertTrue(resume.isHittable); XCTAssertEqual(resume.label,"Продолжить восстановление")
+        resume.tap()
+        let message = app.staticTexts["Этот сервер пока не поддерживает такое восстановление. Исходные данные сохранены."]
+        XCTAssertTrue(message.waitForExistence(timeout:10))
+        bringFullyIntoView(resume,in:app)
+        XCTAssertTrue(resume.isEnabled); XCTAssertTrue(waitForStable(resume,in:app))
+        let frame = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+        frame.name = "owner-recovery-pending"; frame.lifetime = .keepAlways; add(frame)
+    }
+    func testOwnerRecoveryReportListsUnsupportedOriginalObjectAndReturnsToSystem() {
+        let app = launch("owner-recovery-report")
+        let report = app.buttons["owner-recovery-report-controller.invalid"]
+        bringFullyIntoView(report,in:app); XCTAssertTrue(report.isHittable); report.tap()
+        XCTAssertTrue(app.navigationBars["Результат восстановления"].waitForExistence(timeout:10))
+        XCTAssertTrue(waitForStable(app.staticTexts["Ворота во двор"],in:app))
+        XCTAssertTrue(app.staticTexts["Восстановлено объектов: 0"].exists)
+        let frame = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+        frame.name = "owner-recovery-report"; frame.lifetime = .keepAlways; add(frame)
+        app.navigationBars.buttons.element(boundBy:0).tap()
+        XCTAssertTrue(report.waitForExistence(timeout:10)); XCTAssertTrue(app.buttons["main-tab-settings"].isHittable)
+    }
     func testServerRowsAndCompactAccountDialogStayInSystemAndCancelWithoutRegistration() {
         let app = launch("empty")
         app.segmentedControls.buttons["Система"].tap()

@@ -1477,3 +1477,26 @@
 "ios_privacy_wifi_unavailable_personal" = "Diese App-Version kann den Namen des WLAN-Netzes nicht lesen. Die Standortfreigabe ändert daran nichts. Netzwerke aus Ihrer Sicherung bleiben erhalten.";
 
 "ios_system_backup_server_recovery_pending" = "Die Sicherung wurde auf dieses iPhone übertragen. Die Wiederherstellung der Serverdaten ist noch nicht abgeschlossen. Setzen Sie sie unter System fort.";
+
+"ios_recovery_title" = "Zugriff wiederherstellen";
+"ios_recovery_confirm" = "Objekte und Schlüssel auf dem Server aus gespeicherten Daten wiederherstellen? Die Originaldaten bleiben in der App. Einige Geräte, Schlüssel und Einstellungen müssen separat geprüft werden.";
+"ios_recovery_start" = "Zugriff wiederherstellen";
+"ios_recovery_continue" = "Wiederherstellung fortsetzen";
+"ios_recovery_working" = "Zugriff wird wiederhergestellt…";
+"ios_recovery_report" = "Ergebnis der Wiederherstellung";
+"ios_recovery_completed" = "Zugriff wiederhergestellt.";
+"ios_recovery_completed_review" = "Zugriff wiederhergestellt. Öffnen Sie das Ergebnis, um die verbleibenden Einträge zu prüfen.";
+"ios_recovery_stopped" = "Wiederherstellung angehalten. Sie können hier beim gespeicherten Schritt fortsetzen.";
+"ios_recovery_unsupported" = "Dieser Server unterstützt die Wiederherstellung noch nicht. Die Originaldaten bleiben gespeichert.";
+"ios_recovery_known" = "Der Server erkennt diesen Zugriff. Aktualisieren Sie vor der Wiederherstellung seine Daten.";
+"ios_recovery_storage_error" = "Der Fortschritt konnte auf diesem Gerät nicht gespeichert werden. Die Wiederherstellung wurde angehalten.";
+"ios_recovery_network_policy" = "Die Netzwerkeinstellungen verhindern die Verbindung. Prüfen Sie diese und setzen Sie die Wiederherstellung fort.";
+"ios_recovery_server_busy" = "Der Server ist vorübergehend beschäftigt. Warten Sie und setzen Sie die Wiederherstellung fort.";
+"ios_recovery_failed" = "Die Wiederherstellung konnte nicht abgeschlossen werden. Originaldaten und Fortschritt bleiben für einen weiteren Versuch erhalten.";
+"ios_recovery_object_count" = "Wiederhergestellte Objekte: %@";
+"ios_recovery_key_count" = "Wiederhergestellte Schlüssel: %@";
+"ios_recovery_manual_objects" = "Objekte zur manuellen Prüfung";
+"ios_recovery_manual_keys" = "Schlüssel zur manuellen Prüfung";
+"ios_recovery_account_review" = "Prüfen Sie die verknüpfte E-Mail-Adresse und das Konto in den Servereinstellungen.";
+
+"ios_system_backup_transfer_stopped" = "Übertragung angehalten. Bereits übertragene Zugriffe sind gespeichert. Kehren Sie zu den Sicherungen zurück und tippen Sie auf Weiter, um fortzufahren.";

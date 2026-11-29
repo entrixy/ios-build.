@@ -66,6 +66,43 @@ final class OwnerAPITests: XCTestCase {
         do { _ = try await api().register(server:"owner.invalid",accessCode:"",accountToken:nil,reservation:reservation); XCTFail("Server substituted another registration") }
         catch { XCTAssertEqual((error as? OwnerAPI.Failure)?.code,"registration_conflict") }
     }
+    func testReservationProbeNeverCallsLegacyRegistrationAndStrictlyChecksReadOnlyReplies() async throws {
+        let credentials = try OwnerCredentials(deviceID:id,deviceSecret:secret)
+        for metadata in [#"{"features":{"resumable_registration":true}}"#,#"{"features":{"registration_probe_v1":false}}"#] {
+            var calls = 0
+            OwnerStubProtocol.handler = { request in
+                calls += 1; XCTAssertEqual(request.httpMethod,"GET")
+                XCTAssertEqual(request.url?.path,"/api/meta.php")
+                return (200,Data(metadata.utf8))
+            }
+            let absent = try await api().registrationReservationIsAbsent(server:"owner.invalid",credentials:credentials)
+            XCTAssertFalse(absent); XCTAssertEqual(calls,1,"Old endpoints must never receive an ignored dry_run")
+        }
+        for state in ["absent","known"] {
+            var posts = 0
+            OwnerStubProtocol.handler = { request in
+                if request.httpMethod == "GET" { return (200,Data(#"{"features":{"registration_probe_v1":true}}"#.utf8)) }
+                posts += 1
+                XCTAssertEqual(request.url?.path,"/api/register_host.php")
+                let fields = try self.body(request)
+                XCTAssertEqual(Set(fields.keys),["registration_id","registration_secret","dry_run"])
+                XCTAssertEqual(fields["registration_id"] as? String,self.id)
+                XCTAssertEqual(fields["registration_secret"] as? String,self.secret)
+                XCTAssertEqual(fields["dry_run"] as? Int,1)
+                return (200,try JSONSerialization.data(withJSONObject:["ok":1,"dry_run":1,"registration":state]))
+            }
+            let absent = try await api().registrationReservationIsAbsent(server:"owner.invalid",credentials:credentials)
+            XCTAssertEqual(absent,state == "absent"); XCTAssertEqual(posts,1)
+        }
+        for (status,payload) in [(409,#"{"error":"registration_conflict"}"#),(200,#"{"ok":1,"registration":"absent"}"#),(200,#"{"ok":1,"dry_run":1,"registration":"unexpected"}"#)] {
+            OwnerStubProtocol.handler = { request in
+                if request.httpMethod == "GET" { return (200,Data(#"{"features":{"registration_probe_v1":true}}"#.utf8)) }
+                return (status,Data(payload.utf8))
+            }
+            do { _ = try await api().registrationReservationIsAbsent(server:"owner.invalid",credentials:credentials); XCTFail("Invalid probe became permission to import") }
+            catch { if status == 409 { XCTAssertEqual((error as? OwnerAPI.Failure)?.code,"registration_conflict") } }
+        }
+    }
     private let id = String(repeating: "a", count: 32)
     private let secret = String(repeating: "b", count: 64)
     override func tearDown() { OwnerStubProtocol.handler = nil; super.tearDown() }

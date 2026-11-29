@@ -1477,3 +1477,26 @@
 "ios_privacy_wifi_unavailable_personal" = "Esta versão do aplicativo não pode ler o nome da rede Wi-Fi. A permissão de localização não altera esta limitação. As redes do backup são preservadas.";
 
 "ios_system_backup_server_recovery_pending" = "O backup foi transferido para este iPhone. A recuperação dos dados do servidor não foi concluída. Continue em Sistema.";
+
+"ios_recovery_title" = "Recuperação de acesso";
+"ios_recovery_confirm" = "Recuperar os objetos e as chaves do servidor a partir dos dados guardados? Os dados originais permanecerão na aplicação. Alguns dispositivos, chaves e definições precisam de verificação separada.";
+"ios_recovery_start" = "Recuperar acesso";
+"ios_recovery_continue" = "Continuar recuperação";
+"ios_recovery_working" = "A recuperar acesso…";
+"ios_recovery_report" = "Resultado da recuperação";
+"ios_recovery_completed" = "Acesso recuperado.";
+"ios_recovery_completed_review" = "Acesso recuperado. Abra o resultado para verificar os itens restantes.";
+"ios_recovery_stopped" = "Recuperação interrompida. Pode continuar aqui a partir da etapa guardada.";
+"ios_recovery_unsupported" = "Este servidor ainda não suporta esta recuperação. Os dados originais estão guardados.";
+"ios_recovery_known" = "O servidor reconhece este acesso. Atualize os seus dados antes da recuperação.";
+"ios_recovery_storage_error" = "Não foi possível guardar o progresso neste dispositivo. A recuperação foi interrompida.";
+"ios_recovery_network_policy" = "As definições de rede impedem esta ligação. Verifique-as e continue a recuperação.";
+"ios_recovery_server_busy" = "O servidor está temporariamente ocupado. Aguarde e continue a recuperação.";
+"ios_recovery_failed" = "Não foi possível concluir a recuperação. Os dados originais e o progresso estão guardados para outra tentativa.";
+"ios_recovery_object_count" = "Objetos recuperados: %@";
+"ios_recovery_key_count" = "Chaves recuperadas: %@";
+"ios_recovery_manual_objects" = "Objetos para verificação manual";
+"ios_recovery_manual_keys" = "Chaves para verificação manual";
+"ios_recovery_account_review" = "Verifique o e-mail associado e a conta nas definições do servidor.";
+
+"ios_system_backup_transfer_stopped" = "Transferência interrompida. Os acessos já transferidos estão guardados. Volte às cópias de segurança e toque em Continuar para retomar.";

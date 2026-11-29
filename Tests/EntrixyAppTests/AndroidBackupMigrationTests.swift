@@ -75,6 +75,28 @@ private final class AndroidIncomingMover: GuestMigrationTransport {
         XCTAssertTrue((payload.androidGuests ?? []).isEmpty)
         XCTAssertEqual(payload.guests.count,1); XCTAssertEqual(payload.androidArchives?.first?.original,source.original)
     }
+    func testCancelledAndroidMoveKeepsAcknowledgementAndRecipientUntilExplicitContinuation() async throws {
+        let source = try document(), storage = AndroidImportStorage(identity:target), mover = AndroidIncomingMover()
+        let app = AppModel(storage:storage,ownerAPI:NoAndroidOwnerAPI())
+        let manager = BackupManager(app:app,guestMover:mover,refreshAfterRestore:false)
+        try await inspect(source,manager:manager)
+        let recipient = manager.preview?.androidGuests?.first?.recipient
+        mover.beforeMove = { withUnsafeCurrentTask { $0?.cancel() } }
+        let task = Task { await manager.restore() }; await task.value
+        XCTAssertEqual(mover.moves.count,1); XCTAssertEqual(mover.recoveries,0)
+        XCTAssertEqual(storage.state?.pendingRestore?.movedAndroidGuests?.count,1)
+        XCTAssertEqual(storage.state?.pendingRestore?.payload.androidGuests?.first?.recipient?.privateKey,recipient?.privateKey)
+        XCTAssertEqual(storage.state?.pendingRestore?.payload.androidArchives?.first?.original,source.original)
+        XCTAssertTrue(app.guests.isEmpty); XCTAssertEqual(storage.state?.identity,target)
+        app.suspend(); mover.beforeMove = nil
+        let reopened = AppModel(storage:storage,ownerAPI:NoAndroidOwnerAPI()); defer { reopened.suspend() }
+        let resumed = BackupManager(app:reopened,guestMover:mover,refreshAfterRestore:false)
+        await resumed.restore()
+        XCTAssertEqual(mover.moves.count,1); XCTAssertEqual(mover.recoveries,1)
+        XCTAssertNil(storage.state?.pendingRestore)
+        XCTAssertEqual(reopened.guests.first?.incomingRecipient?.privateKey,recipient?.privateKey)
+        XCTAssertEqual(storage.state?.identity,target)
+    }
     func testWaitingRecipientRemainsUsableAndNextIOSBackupUsesCurrentDeviceFingerprint() async throws {
         let source = try document(), storage = AndroidImportStorage(identity:target), mover = AndroidIncomingMover()
         mover.bundleAvailable = false

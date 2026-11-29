@@ -4,6 +4,7 @@ import FoundationNetworking
 #endif
 
 public protocol OwnerTransport {
+    func registrationReservationIsAbsent(server: String, credentials: OwnerCredentials) async throws -> Bool
     func supportsOwnerRecovery(server: String) async throws -> Bool
     func restoreOwnerStep(server: String, credentials: OwnerCredentials, fingerprint: String, body: Data) async throws -> Data
     func supportsResumableRegistration(server: String) async throws -> Bool
@@ -22,6 +23,7 @@ public protocol OwnerTransport {
 }
 
 public extension OwnerTransport {
+    func registrationReservationIsAbsent(server: String, credentials: OwnerCredentials) async throws -> Bool { false }
     func supportsOwnerRecovery(server: String) async throws -> Bool { false }
     func restoreOwnerStep(server: String, credentials: OwnerCredentials, fingerprint: String, body: Data) async throws -> Data { throw GuestCrypto.Failure.invalidEnvelope }
     func supportsResumableRegistration(server: String) async throws -> Bool { false }
@@ -93,6 +95,26 @@ public final class OwnerAPI: OwnerTransport {
         let credentials = try OwnerCredentials(deviceID:id,deviceSecret:secret)
         guard reservation == nil || reservation == credentials else { throw Failure(status:200,code:"registration_conflict") }
         return credentials
+    }
+
+    /// Never send dry_run to an older register endpoint: it could ignore it and create a host.
+    public func registrationReservationIsAbsent(server: String, credentials: OwnerCredentials) async throws -> Bool {
+        try credentials.validate()
+        let host = try GuestInvite.normalizeServer(server)
+        guard let url = URL(string:"https://\(host)/api/meta.php") else { throw GuestCrypto.Failure.invalidEnvelope }
+        let (data,response) = try await sessions.session(for:url).data(from:url)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, data.count <= 4_194_304,
+              let json = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+              let features = json["features"] as? [String:Any],
+              (features["registration_probe_v1"] as? NSNumber)?.boolValue == true else { return false }
+        let reply = try await post(server:server,endpoint:"register_host",body:[
+            "registration_id":credentials.deviceID,"registration_secret":credentials.deviceSecret,"dry_run":1])
+        guard let value = try JSONSerialization.jsonObject(with:reply) as? [String:Any],
+              (value["ok"] as? NSNumber)?.intValue == 1, (value["dry_run"] as? NSNumber)?.intValue == 1,
+              let state = value["registration"] as? String, ["absent","known"].contains(state) else {
+            throw GuestCrypto.Failure.invalidEnvelope
+        }
+        return state == "absent"
     }
 
     public func supportsOwnerRecovery(server: String) async throws -> Bool {

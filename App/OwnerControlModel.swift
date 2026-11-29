@@ -55,6 +55,11 @@ final class OwnerControlModel: ObservableObject {
         }
         return (connections[server] ?? .offline).title
     }
+    func hasPendingAction(server: String) -> Bool {
+        links[server]?.attempt != nil || phoneHandoffInFlight || webhookInFlight.contains {
+            if case .owned(let host,_) = $0 { return host == server }; return false
+        }
+    }
     func readyForTap(server: String) -> Bool {
         active && links[server]?.authenticated == true && links[server]?.attempt == nil
     }
