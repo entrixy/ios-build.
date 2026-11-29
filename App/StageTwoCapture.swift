@@ -132,7 +132,10 @@ struct StageTwoRoot: View {
         // Each isolated UI profile starts independently of a preceding test's
         // hidden seven-tap developer setting. Production preferences are untouched.
         UserDefaults.standard.set(false,forKey:"entrixy.developerMode")
-        let ownerAPI: OwnerTransport = route == .dataDeletion ? StageDeletionAPI() : (route == .ownerRecoveryPending ? StageUnsupportedRecoveryAPI() : OwnerAPI())
+        let ownerAPI: OwnerTransport
+        if route == .dataDeletion { ownerAPI = StageDeletionAPI() }
+        else if route == .ownerRecoveryPending { ownerAPI = StageUnsupportedRecoveryAPI() }
+        else { ownerAPI = OwnerAPI() }
         let app = AppModel(storage:StageTwoStorage(state),ownerAPI:ownerAPI,privacyRouter:route == .networkPrivacy ? ServerPrivacyRouter() : nil)
         if route == .promotion { app.promotions = AppPromotions(app:app,storage:StagePromotionStorage(),api:StagePromotionAPI()) }
         if route == .incomingMessage { app.messages = MessageManager(app:app,acknowledgements:StageMessageAcknowledgements()) }
