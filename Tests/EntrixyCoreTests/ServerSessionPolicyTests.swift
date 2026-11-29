@@ -47,6 +47,41 @@ final class ServerSessionPolicyTests: XCTestCase {
     }
     override func setUp() { ServerSessionPolicy.shared.clear(); SessionPolicyProtocol.probe.reset() }
     override func tearDown() { ServerSessionPolicy.shared.clear(); SessionPolicyProtocol.probe.reset(); super.tearDown() }
+    func testClosingAnIsolatedConnectionDoesNotCancelItsSiblingReadOrResubmit() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SessionPolicyProtocol.self]
+        let parent = ServerHTTPSession(configuration:configuration), connection = parent.isolated()
+        let url = URL(string:"https://policy.invalid/read")!
+        let started = expectation(description:"Both independent reads began"); started.expectedFulfillmentCount = 2
+        SessionPolicyProtocol.probe.reset(hold:true,started:{ started.fulfill() })
+        let parentRead = Task { try await parent.session(for:url).data(from:url).0 }
+        let connectionRead = Task { try await connection.session(for:url).data(from:url).0 }
+        await fulfillment(of:[started],timeout:3)
+        connection.invalidate()
+        do { _ = try await connectionRead.value; XCTFail("Closed connection completed") } catch { }
+        let bytes = try await parentRead.value
+        XCTAssertFalse(bytes.isEmpty)
+        XCTAssertEqual(SessionPolicyProtocol.probe.count,2,"No automatic resubmission")
+    }
+    func testPrivacyResetCancelsParentAndIsolatedConnectionAndBlocksNewReads() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SessionPolicyProtocol.self]
+        let parent = ServerHTTPSession(configuration:configuration), connection = parent.isolated()
+        let url = URL(string:"https://policy.invalid/read")!
+        let started = expectation(description:"Both reads began"); started.expectedFulfillmentCount = 2
+        SessionPolicyProtocol.probe.reset(hold:true,started:{ started.fulfill() })
+        let parentRead = Task { try await parent.session(for:url).data(from:url).0 }
+        let connectionRead = Task { try await connection.session(for:url).data(from:url).0 }
+        await fulfillment(of:[started],timeout:3)
+        ServerSessionPolicy.shared.install({ _ in },authorize:{ _ in throw Blocked.network })
+        for pending in [parentRead,connectionRead] {
+            do { _ = try await pending.value; XCTFail("Privacy change left a read running") } catch { }
+        }
+        for client in [parent,connection,parent.isolated()] {
+            XCTAssertThrowsError(try client.session(for:url)) { XCTAssertTrue($0 is Blocked) }
+        }
+        XCTAssertEqual(SessionPolicyProtocol.probe.count,2)
+    }
     func testNewRuleBlocksBeforeHTTPAndTheSameClientRecoversOnlyAfterItsRemoval() async throws {
         let api = owner()
         ServerSessionPolicy.shared.install({ _ in },authorize:{ _ in throw Blocked.network })

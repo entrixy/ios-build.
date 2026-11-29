@@ -851,9 +851,16 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.textFields["Номер для звонка"].waitForExistence(timeout:10))
         XCTAssertEqual(app.textFields["Номер для звонка"].value as? String,"+12025550125")
         name.tap()
-        name.typeText(String(repeating:XCUIKeyboardKey.delete.rawValue,count:(name.value as? String ?? "").count))
-        XCTAssertEqual(name.value as? String,"")
+        // Tapping a long value places the caret inside it. Backspacing its
+        // character count only deletes the prefix, leaving the suffix behind.
+        // Use the real iOS editing menu to replace the complete value.
+        name.press(forDuration:1.2)
+        let selectAll = app.descendants(matching:.any).matching(NSPredicate(format:"label IN %@",["Выбрать все","Выбрать всё","Select All"])).firstMatch
+        guard selectAll.waitForExistence(timeout:10), selectAll.isHittable else { XCTFail("System Select All menu did not appear"); return }
+        selectAll.tap()
         name.typeText("Entrixy Picker Regression Edited\n")
+        XCTAssertEqual(name.value as? String,"Entrixy Picker Regression Edited")
+        XCTAssertEqual(app.textFields["Номер для звонка"].value as? String,"+12025550125")
         bringFullyIntoView(save,in:app); XCTAssertTrue(save.isHittable); save.tap()
         guard app.staticTexts["Entrixy Picker Regression Edited"].waitForExistence(timeout:30) else { XCTFail("Server object edit did not complete"); return }
         removeSyntheticEntry()

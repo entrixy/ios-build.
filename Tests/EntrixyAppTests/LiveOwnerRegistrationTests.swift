@@ -158,7 +158,7 @@ private final class LiveRegistrationStorage: StateStorage {
             let alreadyRefreshing = guest.busy
             await guest.refresh()
             XCTAssertEqual(guest.guests.first?.objects.first?.label,"iOS live renamed",
-                "Guest retained stale metadata; alreadyRefreshing=\(alreadyRefreshing), busy=\(guest.busy), refreshedAfterRename=\((guest.guests.first?.checkedAt ?? .distantPast) >= refreshStart), connection=\(guest.connection(for:received.id))")
+                "Guest retained stale metadata; alreadyRefreshing=\(alreadyRefreshing), busy=\(guest.busy), refreshedAfterRename=\((guest.guests.first?.checkedAt ?? .distantPast) >= refreshStart), connection=\(guest.connection(for:received.id)), transport=\(guest.guestRefreshFailureForTesting ?? "none")")
             // Distinguish a rejected/stale owner update from a stale guest view.
             // These are authenticated read-only checks, not a retry of rename.
             let updatedOwner = try XCTUnwrap(owner.owners.first)

@@ -12,9 +12,11 @@ public protocol GuestActionTransport: AnyObject {
 public final class GuestLiveSession: GuestActionTransport {
     public let frames: AsyncThrowingStream<Data, Error>
     private let socket: URLSessionWebSocketTask
+    private let connection: ServerHTTPSession?
 
-    init(socket: URLSessionWebSocketTask, invite: GuestInvite, fingerprint: String) {
+    init(socket: URLSessionWebSocketTask, invite: GuestInvite, fingerprint: String, connection: ServerHTTPSession? = nil) {
         self.socket = socket
+        self.connection = connection
         socket.maximumMessageSize = 1_048_576
         frames = AsyncThrowingStream(bufferingPolicy: .bufferingOldest(16)) { continuation in
             let worker = Task {
@@ -86,6 +88,9 @@ public final class GuestLiveSession: GuestActionTransport {
         try await socket.send(.string(ControlFrameValidation.guest(frame)))
     }
 
-    public func close() { socket.cancel(with: .goingAway, reason: nil) }
+    public func close() {
+        socket.cancel(with: .goingAway, reason: nil)
+        connection?.invalidate()
+    }
     deinit { close() }
 }

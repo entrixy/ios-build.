@@ -63,6 +63,10 @@ public final class ServerHTTPSession: @unchecked Sendable {
         try ServerSessionPolicy.shared.check(url)
         return value
     }
+    /// Independent transport lifetime, with the same configuration and global
+    /// privacy reset. Closing a WebSocket must not close a sibling read session.
+    func isolated() -> ServerHTTPSession { ServerHTTPSession(configuration:configuration) }
+
     public func invalidate() {
         lock.lock(); let value = current; lock.unlock()
         value.invalidateAndCancel()

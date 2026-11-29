@@ -212,7 +212,9 @@ public final class GuestAPI: GuestMigrationTransport, DelegationTransport, Guest
         guard let url = URL(string: "wss://\(try GuestInvite.normalizeServer(invite.server))/ws") else {
             throw Failure(status: 0, code: "invalid_server")
         }
-        let socket = try sessions.session(for:url).webSocketTask(with:url)
+        let connection = sessions.isolated()
+        defer { connection.invalidate() }
+        let socket = try connection.session(for:url).webSocketTask(with:url)
         socket.maximumMessageSize = 1_048_576
         socket.resume()
         let deadline = Task {
@@ -248,6 +250,7 @@ public final class GuestAPI: GuestMigrationTransport, DelegationTransport, Guest
     public func live(invite: GuestInvite, fingerprint: String) throws -> GuestLiveSession {
         let server = try GuestInvite.normalizeServer(invite.server)
         guard let url = URL(string: "wss://\(server)/ws") else { throw Failure(status: 0, code: "invalid_server") }
-        return GuestLiveSession(socket:try sessions.session(for:url).webSocketTask(with:url),invite:invite,fingerprint:fingerprint)
+        let connection = sessions.isolated()
+        return GuestLiveSession(socket:try connection.session(for:url).webSocketTask(with:url),invite:invite,fingerprint:fingerprint,connection:connection)
     }
 }

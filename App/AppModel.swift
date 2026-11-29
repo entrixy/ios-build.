@@ -177,6 +177,9 @@ final class AppModel: ObservableObject {
     var backgroundActionScope: BackgroundActionScope?
     private var resumeRequested = false
     private var syncFailure: String?
+    #if DEBUG
+    private(set) var guestRefreshFailureForTesting: String?
+    #endif
 
     init(storage: StateStorage = KeychainStore(), ownerAPI: OwnerTransport = OwnerAPI(),privacyRouter: ServerPrivacyRouter? = nil,
          resetCleanup: (@MainActor (String) throws -> Void)? = nil) {
@@ -1991,6 +1994,9 @@ final class AppModel: ObservableObject {
         foreground = true
         errorMessage = nil
         syncFailure = nil
+        #if DEBUG
+        guestRefreshFailureForTesting = nil
+        #endif
         busy = true
         writePreviewStatus()
         defer {
@@ -2032,6 +2038,10 @@ final class AppModel: ObservableObject {
                 }
                 if foreground { startWatching(entry: entry, bundle: bundle) }
             } catch {
+                #if DEBUG
+                let transportError = error as NSError
+                guestRefreshFailureForTesting = "\(transportError.domain):\(transportError.code); taskCancelled=\(Task.isCancelled)"
+                #endif
                 let code = (error as? GuestAPI.Failure)?.code ?? (error is KeychainStore.Failure ? "storage_error" : "connection_failed")
                 syncFailure = safeDiagnosticCode(code)
                 if stopForNativePolicyRefusal(guestID:entry.id,reason:code) { continue }
