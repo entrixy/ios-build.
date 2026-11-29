@@ -183,7 +183,12 @@ struct StageTwoRoot: View {
             .modifier(ContactLiveReceiptObserver(model:model))
             .background(StageTwoInputProbe().frame(width:0,height:0))
             .task {
-                // Production RootView and screens; fixture data never calls resume/bind/send.
+                // The isolated contact profile exercises real registration and
+                // metadata writes. Start the production gate just as LiveAppRoot
+                // does; ordinary static fixtures still never resume/bind/send.
+                if ContactPickerLiveReceipt.enabled {
+                    guard await model.prepareServerRouting() else { return }
+                }
                 if route == .ownerPhoneRequest,model.ownerControl.phoneRequests.isEmpty,
                    let owner = model.owners.first,let object = owner.objects?.first,
                    let key = owner.issuedKeys?.first,let number = object.numberID,

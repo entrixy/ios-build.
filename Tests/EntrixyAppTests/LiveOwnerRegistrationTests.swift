@@ -154,8 +154,21 @@ private final class LiveRegistrationStorage: StateStorage {
             XCTAssertEqual(onward.incomingDepth,1)
             let renamed = await owner.renameOwnerObject(server:host,objectID:object.id,label:"iOS live renamed",preset:2)
             XCTAssertTrue(renamed)
+            // Distinguish a rejected/stale owner update from a stale guest view.
+            // These are authenticated read-only checks, not a retry of rename.
+            let updatedOwner = try XCTUnwrap(owner.owners.first)
+            let updatedObject = try XCTUnwrap(updatedOwner.objects?.first(where:{ $0.id == object.id }))
+            XCTAssertNil(updatedObject.pending,"Rename acknowledgement must reconcile with the owner snapshot")
+            XCTAssertEqual(try updatedObject.metadata(masterKey:updatedOwner.masterKey)["label"] as? String,"iOS live renamed")
+            let fp = GuestCrypto.hash(guestStore.state.identity + Data(host.utf8))
+            let freshBundle = try await GuestAPI().bundle(invite:received.invite,fingerprint:fp)
+            let freshSnapshot = try await GuestAPI().snapshot(invite:received.invite,fingerprint:fp)
+            XCTAssertEqual(try GuestObjects.decode(bundle:freshBundle,snapshot:freshSnapshot).first?.label,"iOS live renamed","Fresh server snapshot must contain the committed rename")
+            let refreshStart = Date()
+            let alreadyRefreshing = guest.busy
             await guest.refresh()
-            XCTAssertEqual(guest.guests.first?.objects.first?.label,"iOS live renamed")
+            XCTAssertEqual(guest.guests.first?.objects.first?.label,"iOS live renamed",
+                "Guest retained stale metadata; alreadyRefreshing=\(alreadyRefreshing), busy=\(guest.busy), refreshedAfterRename=\((guest.guests.first?.checkedAt ?? .distantPast) >= refreshStart), connection=\(guest.connection(for:received.id))")
             let edited = await owner.editOwnerKey(server:host,keyID:key.id,label:"Synthetic audit guest",numberIDs:[number],welcome:"Updated audit welcome",confirmation:true)
             XCTAssertTrue(edited)
             await guest.refresh()
