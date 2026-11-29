@@ -19,6 +19,68 @@ from prepare_review_simulator import prepared_device, runtime_metadata_before_sc
 
 
 class ReviewPipelineTests(unittest.TestCase):
+    def testWorkflowRunsTheWholeSuiteOnceBeforeReleaseAndNeverCancelsUsefulRuns(self):
+        import yaml
+        workflow=yaml.safe_load((Path(__file__).resolve().parents[1]/'.github/workflows/functional-port.yml').read_text())
+        self.assertFalse(workflow['concurrency']['cancel-in-progress'])
+        steps=workflow['jobs']['compile']['steps']
+        full=[i for i,s in enumerate(steps) if '--complete-suite' in s.get('run','')]
+        self.assertEqual(len(full),1)
+        command=steps[full[0]]['run']
+        for partial in ['--test ','--only-native','--only-ui','-only-testing','--iterations']:
+            self.assertNotIn(partial,command)
+        release=next(i for i,s in enumerate(steps) if s.get('id')=='release_build')
+        package=next(i for i,s in enumerate(steps) if s.get('id')=='personal_package')
+        self.assertLess(full[0],release);self.assertLess(release,package)
+        self.assertIn("steps.application_tests.outcome == 'success'",steps[release]['if'])
+        retention=next(s for s in steps if s.get('with',{}).get('name')=='Entrixy-iPhone11-personal-IPA')
+        self.assertIn('success()',retention['if'])
+        self.assertIn("steps.application_tests.outcome == 'success'",retention['if'])
+
+    def testOldReceiptCannotReplaceAnObservedSuccessfulContactCase(self):
+        from test_simulator import main
+        value={'kind':'native-contact-server-flow','version':1,'run_id':'11111111-1111-4111-8111-111111111111',
+               'object_uuid':'22222222-2222-4222-8222-222222222222','object_id':7,'registered':True,
+               'created_verified':True,'edited_verified':True,'deleted_verified':True,'journal_entries':0}
+        with tempfile.TemporaryDirectory() as root, contextlib.chdir(root):
+            products=Path('.local-checks/DerivedData/Build/Products');products.mkdir(parents=True)
+            (products/'original.xctestrun').write_text('fixture')
+            app_receipt=Path('app-cache.json');app_receipt.write_text(json.dumps(value))
+            retained=Path('.local-checks/ci/contact-server-complete.json');retained.parent.mkdir(parents=True)
+            retained.write_text(json.dumps(value))
+            def metadata(command,**kwargs):
+                if '--show-sdk-version' in command: return '26.2'
+                return json.dumps({'runtimes':[{'isAvailable':True,'identifier':'com.apple.CoreSimulator.SimRuntime.iOS-26-2','version':'26.2'}]})
+            args=['test_simulator.py','--use-built-tests','--complete-suite','--prepared-device','prepared.json','--keep-prepared-device']
+            with patch('sys.argv',args), patch('test_simulator.subprocess.check_output',side_effect=metadata), patch('test_simulator.subprocess.run'), patch('test_simulator.prepared_device',return_value='owned-device'), patch('test_simulator.review_test_products',return_value=products/'original-complete.xctestrun'), patch('test_simulator.contact_receipt_path',return_value=app_receipt), patch('test_simulator.run_xctest') as execute:
+                with self.assertRaisesRegex(RuntimeError,'Missing completed contact UI case evidence'): main()
+            self.assertFalse(retained.exists());execute.assert_called_once()
+
+    def testFullSuiteRetainsServerReceiptBeforeLaterLocalResetClearsAppCache(self):
+        from test_simulator import main
+        value = {'kind':'native-contact-server-flow','version':1,'run_id':'11111111-1111-4111-8111-111111111111',
+                 'object_uuid':'22222222-2222-4222-8222-222222222222','object_id':7,'registered':True,
+                 'created_verified':True,'edited_verified':True,'deleted_verified':True,'journal_entries':0}
+        with tempfile.TemporaryDirectory() as root, contextlib.chdir(root):
+            products=Path('.local-checks/DerivedData/Build/Products');products.mkdir(parents=True)
+            (products/'original.xctestrun').write_text('fixture')
+            app_receipt=Path('app-cache.json')
+            def metadata(command,**kwargs):
+                if '--show-sdk-version' in command: return '26.2'
+                return json.dumps({'runtimes':[{'isAvailable':True,'identifier':'com.apple.CoreSimulator.SimRuntime.iOS-26-2','version':'26.2'}]})
+            def actual_cases(command,**kwargs):
+                app_receipt.write_text(json.dumps(value))
+                kwargs['on_case_finished']("Test Case '-[EntrixyUITests.NavigationUITests testContactPickerPopulatesSingleAndChosenMultipleNumberWithoutClosingTheObjectForm]' passed (1.0 seconds).")
+                # The real later LocalReset scenario deliberately clears caches.
+                app_receipt.unlink()
+            args=['test_simulator.py','--use-built-tests','--complete-suite','--prepared-device','prepared.json','--keep-prepared-device']
+            with patch('sys.argv',args), patch('test_simulator.subprocess.check_output',side_effect=metadata), patch('test_simulator.subprocess.run'), patch('test_simulator.prepared_device',return_value='owned-device'), patch('test_simulator.review_test_products',return_value=products/'original-complete.xctestrun'), patch('test_simulator.contact_receipt_path',return_value=app_receipt), patch('test_simulator.run_xctest',side_effect=actual_cases) as execute:
+                main()
+            self.assertFalse(app_receipt.exists())
+            retained=Path('.local-checks/ci/contact-server-complete.json')
+            self.assertEqual(read_contact_receipt(retained),value)
+            execute.assert_called_once()
+
     def testSelectedBuiltNativeTestUsesExactProductsWithoutReopeningTheProject(self):
         from test_simulator import main
         target = 'EntrixyAppTests/OwnerRecoveryModelTests'

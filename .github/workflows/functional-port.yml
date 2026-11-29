@@ -7,7 +7,7 @@ permissions:
   contents: read
 concurrency:
   group: functional-port-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   compile:
     runs-on: macos-15-intel
@@ -53,40 +53,19 @@ jobs:
             -clonedSourcePackagesDirPath .local-checks/SourcePackages \
             -derivedDataPath .local-checks/DerivedData \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | tee .local-checks/ci/debug-build.log
-      - name: Verify corrected registration, contacts, backups and live keys before packaging
-        id: corrected_scenarios
+      - name: Run complete hosted and UI suite before packaging
+        id: application_tests
         if: ${{ always() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' }}
-        run: |
-          python3 scripts/test_simulator.py --use-built-tests \
-            --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device \
-            --test EntrixyAppTests/LiveOwnerRegistrationTests/testRealServerResumesTheSameRegistrationAndCreatesThenDeletesATestObject \
-            --test EntrixyAppTests/LiveOwnerRegistrationTests/testRealOwnerAndGuestKeyLifecycleAcrossHTTPSWebSocketRelaunchAndEncryptedBackup \
-            --test EntrixyAppTests/LiveOwnerRegistrationTests/testRealAndroidOwnerAndGuestBackupClaimsAndRefreshesOriginalEncryptedObject \
-            --test EntrixyAppTests/ServerSettingsTests \
-            --test EntrixyAppTests/ObjectContactPickerTests \
-            --test EntrixyAppTests/ContactPickerLiveReceiptTests \
-            --test EntrixyAppTests/SystemMessageLocalizationTests \
-            --test EntrixyAppTests/BackupTests \
-            --test EntrixyAppTests/AndroidBackupMigrationTests \
-            --test EntrixyAppTests/OwnerRecoveryModelTests \
-            --test EntrixyAppTests/LiveOwnerRegistrationTests/testPendingRecoveryBackupMovesToNewPhoneBeforeRegistrationAndRestoresOriginalPausedKey \
-            --test EntrixyUITests/NavigationUITests/testPendingOwnerRecoveryRemainsAvailableAfterUnsupportedServerResponse \
-            --test EntrixyUITests/NavigationUITests/testOwnerRecoveryReportListsUnsupportedOriginalObjectAndReturnsToSystem \
-            --test EntrixyUITests/NavigationUITests/testSystemSectionsRetainVisibleSpacingAroundHomeNetworkActions \
-            --test EntrixyUITests/NavigationUITests/testPersonalSystemExplainsWiFiLimitationWithoutOfferingUselessPermission \
-            --test EntrixyUITests/NavigationUITests/testInstalledAppIconUsesOriginalMarkOnTheActualHomeScreen \
-            --test EntrixyUITests/NavigationUITests/testActualWebhookEditorContainsAndroidFieldsAndAutomationRoute \
-            --test EntrixyUITests/NavigationUITests/testContactPickerPopulatesSingleAndChosenMultipleNumberWithoutClosingTheObjectForm \
-            2>&1 | tee .local-checks/ci/corrected-scenarios.log
-      - name: Retain actual System layout regression evidence
-        if: ${{ always() && steps.corrected_scenarios.outcome == 'success' }}
+        run: python3 scripts/test_simulator.py --use-built-tests --complete-suite --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device 2>&1 | tee .local-checks/ci/application-tests.log
+      - name: Retain actual UI regression evidence
+        if: ${{ always() && steps.application_tests.outcome == 'success' }}
         run: |
           python3 - <<'PYCODE'
           import subprocess
           from pathlib import Path
-          result = Path('.local-checks/TestResults/focused-tests.xcresult')
+          result = Path('.local-checks/TestResults/combined-review.xcresult')
           if not (result/'Info.plist').is_file():
-              raise RuntimeError('Missing completed corrected-scenarios native result')
+              raise RuntimeError('Missing completed full native result')
           output = Path('.local-checks/ci/corrected-ui-attachments')
           output.mkdir(parents=True,exist_ok=True)
           subprocess.run(['xcrun','xcresulttool','export','attachments','--path',str(result),'--output-path',str(output)],check=True,timeout=90)
@@ -96,7 +75,7 @@ jobs:
       - name: Compile normal Store Release and verify fixture and privacy isolation
         id: release_build
         timeout-minutes: 30
-        if: ${{ always() && steps.debug_build.outcome == 'success' && steps.corrected_scenarios.outcome == 'success' }}
+        if: ${{ success() && steps.debug_build.outcome == 'success' && steps.application_tests.outcome == 'success' }}
         run: |
           xcodebuild -project Entrixy.xcodeproj -scheme Entrixy \
             -configuration Release -sdk iphonesimulator \
@@ -112,10 +91,6 @@ jobs:
         timeout-minutes: 35
         if: ${{ always() && steps.debug_build.outcome == 'success' && steps.release_build.outcome == 'success' }}
         run: python3 scripts/package_personal_ipa.py 2>&1 | tee .local-checks/ci/personal-package.log
-      - name: Run complete hosted and UI suite without product screenshots
-        id: application_tests
-        if: ${{ always() && steps.debug_build.outcome == 'success' && steps.corrected_scenarios.outcome == 'success' }}
-        run: python3 scripts/test_simulator.py --use-built-tests --complete-suite --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device 2>&1 | tee .local-checks/ci/application-tests.log
       - name: Retain install package only after all mandatory checks succeed
         if: ${{ success() && steps.personal_package.outcome == 'success' && steps.application_tests.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

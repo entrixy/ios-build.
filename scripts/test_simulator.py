@@ -149,14 +149,19 @@ def verify_contact_receipt(value):
         raise RuntimeError('Actual native UI registration/create/edit/delete was not fully confirmed by server snapshots')
 
 
+def retained_contact_receipt_path(*, complete):
+    return Path('.local-checks/ci')/('contact-server-complete.json' if complete else 'contact-server-focused.json')
+
+
 def retain_contact_receipt(device, *, complete):
     value = read_contact_receipt(contact_receipt_path(device))
-    destination = Path('.local-checks/ci')/('contact-server-complete.json' if complete else 'contact-server-focused.json')
+    destination = retained_contact_receipt_path(complete=complete)
     destination.parent.mkdir(parents=True,exist_ok=True)
     # A strict allowlist makes even an incomplete diagnostic safe to retain.
     destination.write_text(json.dumps(value,indent=2)+'\n')
     verify_contact_receipt(value)
     print('Actual native contact selection -> registration -> create/edit/delete verified:',destination,flush=True)
+    return value
 
 
 def main():
@@ -197,6 +202,18 @@ def main():
     explicit_result = args.use_built_tests or args.review_captures or args.complete_suite or args.checkpoint_assertions
     tests_succeeded = False
     contact_required = requires_contact_receipt(args)
+    collected_receipts = []
+    expected_contact_cases = args.iterations if args.test else 1
+    contact_pass = "Test Case '-[EntrixyUITests.NavigationUITests " + CONTACT_UI_TEST.rsplit('/',1)[1] + "]' passed ("
+    def retain_completed_contact(line):
+        if not contact_required or not line.startswith(contact_pass): return
+        if len(collected_receipts) >= expected_contact_cases:
+            raise RuntimeError('Unexpected replay of the contact UI case')
+        value = retain_contact_receipt(device,complete=args.complete_suite)
+        collected_receipts.append(value)
+        if expected_contact_cases > 1:
+            path = retained_contact_receipt_path(complete=args.complete_suite)
+            path.with_name(path.stem+'-iteration-'+str(len(collected_receipts))+path.suffix).write_text(json.dumps(value,indent=2)+'\n')
     try:
         if contact_required:
             # Only the disposable job-owned simulator receives these fixtures.
@@ -205,6 +222,7 @@ def main():
             subprocess.run(['xcrun','simctl','privacy',device,'grant','contacts','com.entrixy.ios'],check=True,timeout=30)
             # Never accept a retained receipt from the earlier focus/full pass.
             contact_receipt_path(device).unlink(missing_ok=True)
+            retained_contact_receipt_path(complete=args.complete_suite).unlink(missing_ok=True)
         command = ['xcodebuild', '-destination', 'id=' + device,
             '-parallel-testing-enabled', 'NO', 'test-without-building' if args.use_built_tests else 'test']
         # An exact built xctestrun avoids reopening the project/package graph
@@ -230,14 +248,23 @@ def main():
         # launch detection, assertions and the no-replay policy are unchanged.
         run_xctest(command,timeout=5400 if args.review_captures or args.complete_suite else 1800,
                    report_path=Path('.local-checks/ci/xctest-progress.json'),
-                   timeout_diagnostics=lambda: retain_timeout_diagnostics(device))
+                   timeout_diagnostics=lambda: retain_timeout_diagnostics(device),
+                   on_case_finished=retain_completed_contact)
         if contact_required:
-            retain_contact_receipt(device,complete=args.complete_suite)
+            if len(collected_receipts) != expected_contact_cases:
+                raise RuntimeError('Missing completed contact UI case evidence')
+            retained = read_contact_receipt(retained_contact_receipt_path(complete=args.complete_suite))
+            verify_contact_receipt(retained)
+            if retained != collected_receipts[-1]:
+                raise RuntimeError('Retained contact evidence changed after verification')
         tests_succeeded = True
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError, ValueError):
         if contact_required:
             try:
-                retain_contact_receipt(device,complete=args.complete_suite)
+                if collected_receipts:
+                    verify_contact_receipt(read_contact_receipt(retained_contact_receipt_path(complete=args.complete_suite)))
+                else:
+                    retain_contact_receipt(device,complete=args.complete_suite)
             except (OSError,subprocess.SubprocessError,RuntimeError,ValueError) as diagnostic_error:
                 # Preserve the original XCTest failure, including when the UI
                 # passed but a hosted case failed. The report allowlist still

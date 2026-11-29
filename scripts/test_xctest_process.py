@@ -96,6 +96,27 @@ class XCTestProcessTests(unittest.TestCase):
                             startup_timeout=1,timeout=3,case_timeout=0.2,timeout_diagnostics=broken_diagnostic)
             self.assertEqual(json.loads(report.read_text())['phase'],'test-case-timeout')
 
+    def testEvidenceObserverFailureCannotBecomeAPassingSuite(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report=Path(temporary)/'progress.json'
+            failure=RuntimeError('Missing authenticated server evidence')
+            def observer(line): raise failure
+            with self.assertRaises(RuntimeError) as caught:
+                self.invoke("print(\"Test Case 'contact' started.\",flush=True);print(\"Test Case 'contact' passed (0.1 seconds).\",flush=True)",report,
+                            startup_timeout=1,timeout=3,on_case_finished=observer)
+            self.assertIs(caught.exception,failure)
+            self.assertEqual(json.loads(report.read_text())['phase'],'observer-failed')
+
+    def testActualCaseFailureIsNotMaskedByAnEvidenceObserverFailure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            report=Path(temporary)/'progress.json'
+            def observer(line): raise RuntimeError('Missing evidence')
+            with self.assertRaises(subprocess.CalledProcessError) as caught:
+                self.invoke("print(\"Test Case 'contact' started.\",flush=True);print(\"Test Case 'contact' failed (0.1 seconds).\",flush=True);raise SystemExit(7)",report,
+                            startup_timeout=1,timeout=3,on_case_finished=observer)
+            self.assertEqual(caught.exception.returncode,7)
+            self.assertEqual(json.loads(report.read_text())['phase'],'failed')
+
     def testProtectedProcessGroupStillStopsOwnedChildAndPreservesTimeoutEvidence(self):
         with tempfile.TemporaryDirectory() as temporary:
             report=Path(temporary)/'progress.json'

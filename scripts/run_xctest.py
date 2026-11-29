@@ -9,10 +9,11 @@ import threading
 import time
 
 
-def run_xctest(command, *, startup_timeout=300, timeout=3600, case_timeout=300, report_path=None, timeout_diagnostics=None):
+def run_xctest(command, *, startup_timeout=300, timeout=3600, case_timeout=300, report_path=None, timeout_diagnostics=None, on_case_finished=None):
     started = threading.Event()
     last_test = []
     active_case = []
+    observer_errors = []
     began = time.monotonic()
     process = subprocess.Popen(command,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
                                text=True,errors='replace',bufsize=1,start_new_session=True)
@@ -27,6 +28,9 @@ def run_xctest(command, *, startup_timeout=300, timeout=3600, case_timeout=300, 
                 active_case[:] = [time.monotonic(), line.strip()[:300]]
             elif line.startswith('Test Case ') and (' passed (' in line or ' failed (' in line):
                 active_case.clear()
+                if on_case_finished:
+                    try: on_case_finished(line.strip())
+                    except Exception as error: observer_errors.append(error)
             elif line.lstrip().startswith('t = ') and active_case:
                 # Actual XCTest action output proves progress. Our own
                 # heartbeat and application network noise do not reset this.
@@ -84,13 +88,20 @@ def run_xctest(command, *, startup_timeout=300, timeout=3600, case_timeout=300, 
                 print('XCTest progress: '+json.dumps(report('running' if started.is_set() else 'waiting-for-first-test')),flush=True)
                 next_heartbeat = elapsed+30
             time.sleep(min(0.1,max(0.01,startup_timeout/10)))
-        reader.join(timeout=2)
+        reader.join(timeout=35)
         if process.returncode == 0 and not started.is_set():
             report('no-tests')
             raise RuntimeError('xcodebuild exited without starting a test suite')
-        report('passed' if process.returncode == 0 else 'failed')
         if process.returncode:
+            report('failed')
             raise subprocess.CalledProcessError(process.returncode,command)
+        if reader.is_alive():
+            report('observer-timeout')
+            raise RuntimeError('XCTest output/evidence observer did not finish')
+        if observer_errors:
+            report('observer-failed')
+            raise observer_errors[0]
+        report('passed')
     finally:
         stop()
         reader.join(timeout=2)
