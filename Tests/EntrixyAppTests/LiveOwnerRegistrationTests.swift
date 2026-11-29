@@ -12,6 +12,285 @@ private final class LiveRegistrationStorage: StateStorage {
 /// Real HTTPS and production routing, no calls, notifications or controller
 /// commands. The only object is a disposable encrypted test phone entry.
 @MainActor final class LiveOwnerRegistrationTests: XCTestCase {
+    private func eventually(_ condition: () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(12)
+        while Date() < deadline {
+            if condition() { return true }
+            try? await Task.sleep(nanoseconds:100_000_000)
+        }
+        return condition()
+    }
+    private func cleanSyntheticOwner(_ model: AppModel, server: String) async {
+        for key in model.owners.first(where:{ $0.server == server })?.issuedKeys ?? [] where key.state != .revoked {
+            await model.revokeOwnerKey(server:server,keyID:key.id)
+        }
+        for object in model.owners.first(where:{ $0.server == server })?.objects ?? [] {
+            await model.deleteOwnerObject(server:server,objectID:object.id)
+        }
+    }
+    func testRealOwnerAndGuestKeyLifecycleAcrossHTTPSWebSocketRelaunchAndEncryptedBackup() async throws {
+        let host = "entrixy.com"
+        let router = ServerPrivacyRouter(); defer { router.stop(); ServerSessionPolicy.shared.install({ _ in }) }
+        router.update(restricted:false,cellularAuthorized:false)
+        let started = await router.start(); XCTAssertTrue(started)
+        let ownerStore = LiveRegistrationStorage(SavedState(identity:GuestCrypto.randomBytes(count:32),guests:[]))
+        let owner = AppModel(storage:ownerStore); defer { owner.suspend() }
+        let guestStore = LiveRegistrationStorage(SavedState(identity:GuestCrypto.randomBytes(count:32),guests:[]))
+        let guest = AppModel(storage:guestStore); defer { guest.suspend() }
+        let recipientStore = LiveRegistrationStorage(SavedState(identity:GuestCrypto.randomBytes(count:32),guests:[]))
+        let recipient = AppModel(storage:recipientStore); defer { recipient.suspend() }
+        do {
+            let connected = await owner.ensureOwnerAccess(server:host); XCTAssertTrue(connected)
+            let created = await owner.createOwnerObject(server:host,label:"iOS live key audit",kind:"call",phone:"+12025550123",url:"",secret:"",claimCode:"")
+            XCTAssertTrue(created)
+            let object = try XCTUnwrap(owner.owners.first?.objects?.first)
+            let number = try XCTUnwrap(object.numberID)
+            let parentRights = try KeyObjectAccess(nativeOnly:false,depth:2,pool:3)
+            let issued = await owner.createOwnerKey(server:host,label:"Synthetic audit guest",numberIDs:[number],welcome:"Original audit welcome",nativeOnly:false,confirmation:true,access:[number:parentRights])
+            XCTAssertTrue(issued)
+            let account = try XCTUnwrap(owner.owners.first)
+            let key = try XCTUnwrap(account.issuedKeys?.first)
+            let link = try key.link(server:host,masterKey:account.masterKey).absoluteString
+            let imported = await guest.add(link); XCTAssertTrue(imported)
+            let received = try XCTUnwrap(guest.guests.first)
+            XCTAssertNotNil(received.checkedAt)
+            XCTAssertEqual(received.objects.first?.label,"iOS live key audit")
+            XCTAssertEqual(received.welcome,"Original audit welcome")
+            let manager = BackupManager(app:guest,refreshAfterRestore:false)
+            let encrypted = try await manager.export(password:"synthetic-audit-password")
+            let payload = try JSONDecoder().decode(IOSBackupPayload.self,from:BackupEnvelope.open(encrypted,password:"synthetic-audit-password"))
+            XCTAssertTrue(payload.guests.first?.invite == received.invite)
+            XCTAssertEqual(payload.guests.first?.objects,received.objects)
+            // Exercise all three production participants: sender, recipient,
+            // and owner. A link alone must never substitute for owner approval.
+            let childRights = try KeyObjectAccess(nativeOnly:false,depth:1,pool:1)
+            let transferID = await guest.passManager.create(label:"Synthetic onward guest",welcome:"Audit onward welcome",objects:[received.id:[number:childRights]])
+            let passedID = try XCTUnwrap(transferID)
+            let passed = try XCTUnwrap(guest.passedAccess.first(where:{ $0.id == passedID }))
+            let transferLink = try XCTUnwrap(passed.link)
+            await recipient.delegationInbox.inspect(transferLink.url)
+            XCTAssertNotNil(recipient.delegationInbox.preview)
+            await recipient.delegationInbox.accept()
+            XCTAssertTrue(recipient.delegations.first?.sent == true)
+            XCTAssertTrue(recipient.guests.isEmpty)
+            await guest.passManager.reload()
+            await owner.refreshOwners()
+            await recipient.delegationInbox.check(transferLink.id)
+            await recipient.refresh()
+            let onward = try XCTUnwrap(recipient.guests.first)
+            XCTAssertEqual(onward.objects.first?.label,"iOS live key audit")
+            XCTAssertTrue(recipient.receivedDelegations.contains(where:{ $0.id == transferLink.id }))
+            XCTAssertEqual(onward.incomingDepth,1)
+            let renamed = await owner.renameOwnerObject(server:host,objectID:object.id,label:"iOS live renamed",preset:2)
+            XCTAssertTrue(renamed)
+            await guest.refresh()
+            XCTAssertEqual(guest.guests.first?.objects.first?.label,"iOS live renamed")
+            let edited = await owner.editOwnerKey(server:host,keyID:key.id,label:"Synthetic audit guest",numberIDs:[number],welcome:"Updated audit welcome",confirmation:true)
+            XCTAssertTrue(edited)
+            await guest.refresh()
+            XCTAssertEqual(guest.guests.first?.welcome,"Updated audit welcome")
+            XCTAssertTrue(guest.guests.first?.invite == received.invite)
+            await owner.setOwnerKeyMode(server:host,keyID:key.id,paused:true)
+            XCTAssertEqual(owner.owners.first?.issuedKeys?.first?.state,.paused)
+            let onwardFingerprint = GuestCrypto.hash(recipientStore.state.identity + Data(host.utf8))
+            do {
+                _ = try await GuestAPI().bundle(invite:onward.invite,fingerprint:onwardFingerprint)
+                XCTFail("A descendant bypassed its parent's pause")
+            } catch let error as GuestAPI.Failure {
+                XCTAssertEqual(error.status,403)
+                XCTAssertEqual(error.code,"paused")
+            }
+            let paused = await eventually { guest.guests.first?.paused == true }
+            XCTAssertTrue(paused,"Existing guest must receive the actual server pause event")
+            guest.suspend()
+            let reopened = AppModel(storage:guestStore); defer { reopened.suspend() }
+            await reopened.refresh()
+            XCTAssertEqual(reopened.guests.first?.id,received.id)
+            let stillPaused = await eventually { reopened.guests.first?.paused == true }
+            XCTAssertTrue(stillPaused,"A paused key must remain paused after relaunch")
+            await owner.setOwnerKeyMode(server:host,keyID:key.id,paused:false)
+            XCTAssertEqual(owner.owners.first?.issuedKeys?.first?.state,.active)
+            await reopened.refresh()
+            XCTAssertEqual(reopened.guests.first?.paused,false)
+            XCTAssertEqual(reopened.guests.first?.objects.first?.label,"iOS live renamed")
+            let current = try XCTUnwrap(owner.owners.first)
+            let currentKey = try XCTUnwrap(current.issuedKeys?.first)
+            XCTAssertTrue(try currentKey.link(server:host,masterKey:current.masterKey).absoluteString == link)
+            let latestBackup = BackupManager(app:reopened,refreshAfterRestore:false)
+            let latestEncrypted = try await latestBackup.export(password:"synthetic-audit-password")
+            let latestPayload = try JSONDecoder().decode(IOSBackupPayload.self,
+                from:BackupEnvelope.open(latestEncrypted,password:"synthetic-audit-password"))
+            XCTAssertTrue(latestPayload.passedAccess?.first?.secret == passed.secret)
+            XCTAssertTrue(latestPayload.passedAccess?.first?.group == passed.group)
+            // Restore the actual encrypted guest backup onto another synthetic
+            // phone identity. This uses the production signed device-move API.
+            reopened.suspend()
+            let restoreIdentity = GuestCrypto.randomBytes(count:32)
+            let targetStore = LiveRegistrationStorage(SavedState(identity:restoreIdentity,guests:[]))
+            let target = AppModel(storage:targetStore); defer { target.suspend() }
+            let restore = BackupManager(app:target)
+            try await restore.inspect(latestEncrypted,password:"synthetic-audit-password")
+            XCTAssertNotNil(restore.preview)
+            await restore.restore()
+            XCTAssertNil(target.backupPlan())
+            XCTAssertTrue(targetStore.state.identity == restoreIdentity)
+            XCTAssertTrue(target.guests.first?.invite == received.invite)
+            XCTAssertTrue(target.passedAccess.first?.secret == passed.secret)
+            XCTAssertTrue(target.passedAccess.first?.group == passed.group)
+            await target.refresh()
+            let refreshedBackup = await eventually {
+                target.guests.first?.objects.first?.label == "iOS live renamed"
+                    && target.guests.first?.welcome == "Updated audit welcome"
+            }
+            XCTAssertTrue(refreshedBackup,"Restored access must refresh current encrypted metadata")
+            await target.passManager.reload()
+            let managementReady = await eventually {
+                !target.passManager.busy && target.passManager.snapshots[received.id] != nil
+            }
+            XCTAssertTrue(managementReady,"The restored sender must read actual delegation state")
+            XCTAssertNil(target.passManager.message)
+            XCTAssertTrue(target.passedAccess.first?.link?.url == transferLink.url,
+                "Restoring must preserve the existing onward link instead of creating another")
+            let oldFingerprint = GuestCrypto.hash(guestStore.state.identity + Data(host.utf8))
+            do {
+                _ = try await GuestAPI().bundle(invite:received.invite,fingerprint:oldFingerprint)
+                XCTFail("The old device retained access after a completed backup move")
+            } catch let error as GuestAPI.Failure {
+                // key_bundle deliberately returns404 when guest_auth rejects
+                // the former device's signature; it does not reveal the key.
+                XCTAssertEqual(error.status,404)
+                XCTAssertEqual(error.code,"not_found")
+            }
+            // Both current devices must still have valid credentials directly
+            // before revocation; an earlier authentication failure is not proof
+            // that cascading revocation works.
+            _ = try await GuestAPI().bundle(invite:onward.invite,fingerprint:onwardFingerprint)
+            let fingerprint = GuestCrypto.hash(targetStore.state.identity + Data(host.utf8))
+            _ = try await GuestAPI().bundle(invite:received.invite,fingerprint:fingerprint)
+            await owner.revokeOwnerKey(server:host,keyID:key.id)
+            XCTAssertEqual(owner.owners.first?.issuedKeys?.first?.state,.revoked)
+            do {
+                _ = try await GuestAPI().bundle(invite:onward.invite,fingerprint:onwardFingerprint)
+                XCTFail("A descendant retained access after revoking the parent key")
+            } catch let error as GuestAPI.Failure {
+                XCTAssertEqual(error.status,403)
+                XCTAssertEqual(error.code,"disabled")
+            }
+            do {
+                _ = try await GuestAPI().bundle(invite:received.invite,fingerprint:fingerprint)
+                XCTFail("Revoked key was accepted by the actual server")
+            } catch let error as GuestAPI.Failure {
+                XCTAssertEqual(error.status,403)
+                XCTAssertEqual(error.code,"disabled")
+            }
+            await target.refresh()
+            XCTAssertEqual(target.guests.first?.id,received.id)
+            await owner.deleteOwnerObject(server:host,objectID:object.id)
+            XCTAssertTrue(owner.owners.first?.objects?.isEmpty == true)
+            XCTAssertTrue(owner.journal.isEmpty && guest.journal.isEmpty && recipient.journal.isEmpty,
+                "Key management and synchronization must not create fake action history")
+        } catch {
+            await cleanSyntheticOwner(owner,server:host)
+            throw error
+        }
+    }
+    func testRealAndroidOwnerAndGuestBackupClaimsAndRefreshesOriginalEncryptedObject() async throws {
+        let host = "entrixy.com", seed = GuestCrypto.hash(GuestCrypto.randomBytes(count:32))
+        let router = ServerPrivacyRouter(); defer { router.stop(); ServerSessionPolicy.shared.install({ _ in }) }
+        router.update(restricted:false,cellularAuthorized:false)
+        let started = await router.start(); XCTAssertTrue(started)
+        let api = OwnerAPI()
+        let credentials = try await api.register(server:host,accessCode:"")
+        let masterKey = GuestCrypto.randomBytes(count:32)
+        let androidFingerprint = try MigrationFingerprint.android(seed:seed,server:host)
+        let identity = GuestCrypto.randomBytes(count:32)
+        let targetFingerprint = try MigrationFingerprint.ios(identity:identity,server:host)
+        var createdNumber: Int?
+        var createdKey: Int?
+        do {
+            let object = try OwnerObject(masterKey:masterKey,label:"Android backup audit",kind:"call",phone:"+12025550123",url:"",secret:"",claimCode:"")
+            let response = try await api.mutate(server:host,credentials:credentials,
+                fingerprint:androidFingerprint,operation:.create,body:object.request())
+            let reply = try JSONSerialization.jsonObject(with:response) as? [String:Any]
+            let number = try OwnerObject.replyID(reply?["id"])
+            createdNumber = number
+            var account = try OwnerAccount(importing:host,masterKey:masterKey,credentials:credentials)
+            var existing = object
+            existing.numberID = number; existing.pending = nil; existing.available = true
+            account.objects = [existing]
+            let issued = try OwnerIssuedKey(owner:account,label:"Android backup received key",numberIDs:[number],welcome:"Android backup welcome",nativeOnly:false,confirmation:true)
+            let keyReply = try await api.mutate(server:host,credentials:credentials,
+                fingerprint:androidFingerprint,operation:.keyCreate,body:issued.request(masterKey:masterKey))
+            let keyJSON = try JSONSerialization.jsonObject(with:keyReply) as? [String:Any]
+            createdKey = try OwnerObject.replyID(keyJSON?["id"])
+            let material = try issued.secrets(masterKey:masterKey)
+            let invitation = try GuestInvite.parse("https://\(host)/key#\(material.userKey)\(GuestCrypto.base64URL(material.bundleKey))")
+            try await GuestAPI().bind(invite:invitation,fingerprint:androidFingerprint)
+            let guestRows = try JSONSerialization.data(withJSONObject:[["id":3,"host":host,"key":material.userKey,"label":"Android received key"]])
+            let rows: [[String:Any]] = [["id":number,"host":host,"type":"call","phone":"+12025550123"]]
+            let values: [String:String] = ["backup_src_seed":seed,"backup_server_host":host,
+                "device_id":credentials.deviceID,"device_secret":credentials.deviceSecret,
+                "e2ee_master_key":GuestCrypto.base64URL(masterKey),
+                "host_numbers":String(decoding:try JSONSerialization.data(withJSONObject:rows),as:UTF8.self),
+                "e2ee_obj_\(number)":object.wrappedKey,"e2ee_obj_blob_\(number)":object.cipher,
+                "guest_keys":String(decoding:guestRows,as:UTF8.self),
+                "e2ee_in_guest_3":try GuestCrypto.encrypt(key:masterKey,plaintext:material.bundleKey)]
+            let entries = values.mapValues { ["t":"s","v":$0] }
+            let archive = try JSONSerialization.data(withJSONObject:["app":"entrixy","ver":1,"created":Int(Date().timeIntervalSince1970),"device":"Synthetic Android","count":entries.count,"entries":entries])
+            let encrypted = try BackupEnvelope.seal(archive,password:"synthetic-android-password")
+            let storage = LiveRegistrationStorage(SavedState(identity:identity,guests:[]))
+            let target = AppModel(storage:storage); defer { target.suspend() }
+            let manager = BackupManager(app:target,refreshAfterRestore:false)
+            try await manager.inspect(encrypted,password:"synthetic-android-password")
+            XCTAssertTrue(manager.preview?.owners.first?.credentials == credentials)
+            await manager.restore()
+            XCTAssertNil(target.backupPlan(),manager.message ?? "No restore result")
+            XCTAssertEqual(storage.state.identity,identity)
+            XCTAssertEqual(target.owners.first?.masterKey,masterKey)
+            XCTAssertEqual(target.owners.first?.objects?.first?.wrappedKey,object.wrappedKey)
+            await target.refreshOwners()
+            let restored = try XCTUnwrap(target.owners.first?.objects?.first)
+            XCTAssertEqual(restored.numberID,number)
+            XCTAssertEqual(try restored.metadata(masterKey:masterKey)["label"] as? String,"Android backup audit")
+            XCTAssertTrue(target.guests.first?.invite == invitation)
+            await target.refresh()
+            let guestReady = await eventually {
+                target.guests.first?.objects.first?.label == "Android backup audit"
+                    && target.guests.first?.welcome == "Android backup welcome"
+            }
+            XCTAssertTrue(guestReady,"Android guest backup must read the real current encrypted bundle and metadata")
+            _ = try await GuestAPI().bundle(invite:invitation,fingerprint:targetFingerprint)
+            do {
+                _ = try await GuestAPI().bundle(invite:invitation,fingerprint:androidFingerprint)
+                XCTFail("Former Android binding still works after iPhone restore")
+            } catch let error as GuestAPI.Failure {
+                XCTAssertEqual(error.status,404); XCTAssertEqual(error.code,"not_found")
+            }
+            let revoke = try JSONSerialization.data(withJSONObject:["id":try XCTUnwrap(createdKey)])
+            _ = try await api.mutate(server:host,credentials:credentials,
+                fingerprint:targetFingerprint,operation:.keyRevoke,body:revoke)
+            await target.deleteOwnerObject(server:host,objectID:restored.id)
+            XCTAssertTrue(target.owners.first?.objects?.isEmpty == true)
+        } catch {
+            if let key = createdKey {
+                let body = try JSONSerialization.data(withJSONObject:["id":key])
+                for fingerprint in [targetFingerprint,androidFingerprint] {
+                    _ = try? await api.mutate(server:host,credentials:credentials,
+                        fingerprint:fingerprint,operation:.keyRevoke,body:body)
+                }
+            }
+            if let number = createdNumber {
+                let body = try JSONSerialization.data(withJSONObject:["id":number])
+                // A failed move may have committed remotely before its reply.
+                // Both fingerprints belong solely to this synthetic fixture.
+                for fingerprint in [targetFingerprint,androidFingerprint] {
+                    _ = try? await api.mutate(server:host,credentials:credentials,
+                        fingerprint:fingerprint,operation:.delete,body:body)
+                }
+            }
+            throw error
+        }
+    }
     func testRealServerResumesTheSameRegistrationAndCreatesThenDeletesATestObject() async throws {
         let router = ServerPrivacyRouter(); defer { router.stop(); ServerSessionPolicy.shared.install({ _ in }) }
         router.update(restricted:false,cellularAuthorized:false)
@@ -26,12 +305,12 @@ private final class LiveRegistrationStorage: StateStorage {
         // Receive a real response, deliberately leave only the pre-send state
         // in storage, then reconstruct the app as after a lost reply/relaunch.
         let first = try await api.register(server:owner.server,accessCode:"",accountToken:nil,reservation:reservation)
-        XCTAssertEqual(first,reservation)
+        XCTAssertTrue(first == reservation)
         let storage = LiveRegistrationStorage(SavedState(identity:Data(repeating:93,count:32),guests:[],owners:[owner]))
         let model = AppModel(storage:storage,ownerAPI:api); defer { model.suspend() }
         let resumed = await model.ensureOwnerAccess(server:owner.server)
         XCTAssertTrue(resumed)
-        XCTAssertEqual(storage.state.owners?.first?.credentials,first)
+        XCTAssertTrue(storage.state.owners?.first?.credentials == first)
         XCTAssertEqual(storage.state.owners?.first?.masterKey,owner.masterKey)
         XCTAssertEqual(storage.state.identity,Data(repeating:93,count:32))
         let created = await model.createOwnerObject(server:owner.server,label:"iOS registration regression",kind:"call",phone:"+12025550123",url:"",secret:"",claimCode:"")

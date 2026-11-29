@@ -449,6 +449,44 @@ final class NavigationUITests: XCTestCase {
         app.buttons["Отмена"].tap()
         assertBottom(app,["settings","journal"])
     }
+    func testInstalledAppIconUsesOriginalMarkOnTheActualHomeScreen() {
+        let app = launch("system")
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier:"com.apple.springboard")
+        let icon = springboard.icons.matching(identifier:"Entrixy").firstMatch
+        for _ in 0..<2 where !icon.waitForExistence(timeout:3) { springboard.swipeLeft() }
+        XCTAssertTrue(icon.waitForExistence(timeout:5))
+        let frame = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+        frame.name = "installed-app-icon"; frame.lifetime = .keepAlways; add(frame)
+        app.activate()
+        XCTAssertTrue(app.buttons["main-tab-settings"].waitForExistence(timeout:10))
+    }
+    func testPersonalSystemExplainsWiFiLimitationWithoutOfferingUselessPermission() {
+        let app = launch("network-privacy")
+        let hint = app.staticTexts["privacy-unknown-wifi"]
+        bringFullyIntoView(hint,in:app)
+        XCTAssertTrue(hint.exists)
+        XCTAssertTrue(hint.label.contains("Разрешение геопозиции этого не изменит"))
+        XCTAssertFalse(app.buttons["privacy-wifi-permission"].exists)
+        // The imported network rule remains available for deliberate removal.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","privacy-remove-")).firstMatch.exists)
+    }
+    func testSystemSectionsRetainVisibleSpacingAroundHomeNetworkActions() {
+        let app = launch("network-privacy")
+        let remove = app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","privacy-remove-")).firstMatch
+        bringFullyIntoView(remove,in:app)
+        XCTAssertTrue(remove.isHittable)
+        let messages = app.buttons["system-messages"]
+        bringFullyIntoView(messages,in:app)
+        let previous = app.cells.containing(.button,identifier:remove.identifier).firstMatch
+        let next = app.cells.containing(.button,identifier:"system-messages").firstMatch
+        XCTAssertTrue(previous.exists); XCTAssertTrue(next.exists)
+        XCTAssertFalse(previous.frame.isEmpty); XCTAssertFalse(next.frame.isEmpty)
+        XCTAssertGreaterThanOrEqual(next.frame.minY - previous.frame.maxY, 16,
+            "Adjacent rounded System sections must have a visible background gap")
+        let frame = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
+        frame.name = "system-section-spacing"; frame.lifetime = .keepAlways; add(frame)
+    }
     func testHomeNetworkConsentAndRemovalUseSystemSectionAndPreserveReceivedKeys() {
         let app = launch("network-privacy")
         let row = app.descendants(matching:.any).matching(identifier:"privacy-cellular-consent").firstMatch

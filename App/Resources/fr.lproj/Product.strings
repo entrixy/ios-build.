@@ -1473,3 +1473,7 @@
 "ios_deletion_no_servers" = "Aucun appareil propriétaire enregistré. Supprimez les clés reçues dans Réglages → Clés.";
 
 "ios_server_registration_retry" = "Connexion au serveur impossible. Vérifiez votre connexion Internet et touchez à nouveau Enregistrer. Les données de connexion sont conservées sur cet iPhone.";
+
+"ios_privacy_wifi_unavailable_personal" = "Cette version de l’application ne peut pas lire le nom du réseau Wi-Fi. L’autorisation de localisation ne change pas cette limitation. Les réseaux de votre sauvegarde sont conservés.";
+
+"ios_system_backup_server_recovery_pending" = "La sauvegarde a été transférée sur cet iPhone. La restauration des données du serveur est inachevée. Continuez dans Système.";

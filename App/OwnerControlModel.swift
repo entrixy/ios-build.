@@ -142,14 +142,14 @@ final class OwnerControlModel: ObservableObject {
     private func startMissing() {
         guard active, app.canManageGuestAccess else { return }
         for server in Array(workers.keys) where !app.ownerAccessIsUsable(server) { removeServer(server,unavailable:app.owners.contains { $0.server == server && $0.ownershipLost == true }) }
-        for owner in app.owners where !owner.registrationPending && owner.ownershipLost != true && workers[owner.server] == nil {
+        for owner in app.owners where !owner.registrationPending && owner.ownershipLost != true && owner.recoveryPlan == nil && workers[owner.server] == nil {
             let server = owner.server, generation = UUID()
             generations[server] = generation
             workers[server] = Task { [weak self] in
                 var delay: UInt64 = 1
                 while !Task.isCancelled {
                     guard let self, self.active, self.generations[server] == generation,
-                          let owner = self.app.owners.first(where: { $0.server == server && $0.ownershipLost != true }) else { return }
+                          let owner = self.app.owners.first(where: { $0.server == server && $0.ownershipLost != true && $0.recoveryPlan == nil }) else { return }
                     self.positions.removeValue(forKey: server)
                     self.onlineDevices.removeValue(forKey: server)
                     self.connections[server] = .connecting

@@ -24,6 +24,8 @@ jobs:
         run: |
           mkdir -p .local-checks/ci
           xcodebuild -version | tee .local-checks/ci/toolchain.log
+      - name: Verify original app-icon source geometry
+        run: swift scripts/verify_app_icon.swift App/Assets.xcassets/AppIcon.appiconset/AppIcon.png 2>&1 | tee .local-checks/ci/icon-source.log
       - name: Test protocol core with Apple CryptoKit
         run: swift test 2>&1 | tee .local-checks/ci/core.log
       - name: Prepare healthy job-owned simulator before compilation
@@ -51,17 +53,40 @@ jobs:
             -clonedSourcePackagesDirPath .local-checks/SourcePackages \
             -derivedDataPath .local-checks/DerivedData \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | tee .local-checks/ci/debug-build.log
-      - name: Check real registration recovery and system contact selection before packaging
+      - name: Verify corrected registration, contacts, backups and live keys before packaging
         id: corrected_scenarios
         if: ${{ always() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' }}
         run: |
           python3 scripts/test_simulator.py --use-built-tests \
             --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device \
             --test EntrixyAppTests/LiveOwnerRegistrationTests/testRealServerResumesTheSameRegistrationAndCreatesThenDeletesATestObject \
+            --test EntrixyAppTests/LiveOwnerRegistrationTests/testRealOwnerAndGuestKeyLifecycleAcrossHTTPSWebSocketRelaunchAndEncryptedBackup \
+            --test EntrixyAppTests/LiveOwnerRegistrationTests/testRealAndroidOwnerAndGuestBackupClaimsAndRefreshesOriginalEncryptedObject \
             --test EntrixyAppTests/ServerSettingsTests \
             --test EntrixyAppTests/ObjectContactPickerTests \
+            --test EntrixyAppTests/SystemMessageLocalizationTests \
+            --test EntrixyAppTests/BackupTests \
+            --test EntrixyUITests/NavigationUITests/testSystemSectionsRetainVisibleSpacingAroundHomeNetworkActions \
+            --test EntrixyUITests/NavigationUITests/testPersonalSystemExplainsWiFiLimitationWithoutOfferingUselessPermission \
+            --test EntrixyUITests/NavigationUITests/testInstalledAppIconUsesOriginalMarkOnTheActualHomeScreen \
             --test EntrixyUITests/NavigationUITests/testContactPickerPopulatesSingleAndChosenMultipleNumberWithoutClosingTheObjectForm \
             2>&1 | tee .local-checks/ci/corrected-scenarios.log
+      - name: Retain actual System layout regression evidence
+        if: ${{ always() && steps.corrected_scenarios.outcome == 'success' }}
+        run: |
+          python3 - <<'PYCODE'
+          import subprocess
+          from pathlib import Path
+          results = list(Path('.local-checks/DerivedData/Logs/Test').glob('*.xcresult'))
+          if not results:
+              raise RuntimeError('Missing corrected-scenarios native result')
+          result = max(results, key=lambda p:p.stat().st_mtime)
+          output = Path('.local-checks/ci/corrected-ui-attachments')
+          output.mkdir(parents=True,exist_ok=True)
+          subprocess.run(['xcrun','xcresulttool','export','attachments','--path',str(result),'--output-path',str(output)],check=True,timeout=90)
+          if not list(output.rglob('*.png')):
+              raise RuntimeError('Missing native layout regression screenshot')
+          PYCODE
       - name: Compile normal Store Release and verify fixture and privacy isolation
         id: release_build
         timeout-minutes: 30
@@ -107,6 +132,7 @@ jobs:
             .local-checks/ci/*.jsonl
             .local-checks/ci/iphone11/package.json
             .local-checks/ci/ui-failure-attachments/
+            .local-checks/ci/corrected-ui-attachments/
           if-no-files-found: warn
           retention-days: 7
       - name: Require healthy simulator for complete acceptance

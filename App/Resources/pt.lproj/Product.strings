@@ -1473,3 +1473,7 @@
 "ios_deletion_no_servers" = "Não há registos de proprietário. Remova as chaves recebidas em Definições → Chaves.";
 
 "ios_server_registration_retry" = "Não foi possível conectar ao servidor. Verifique sua conexão com a Internet e toque em Salvar novamente. Os dados de conexão estão salvos neste iPhone.";
+
+"ios_privacy_wifi_unavailable_personal" = "Esta versão do aplicativo não pode ler o nome da rede Wi-Fi. A permissão de localização não altera esta limitação. As redes do backup são preservadas.";
+
+"ios_system_backup_server_recovery_pending" = "O backup foi transferido para este iPhone. A recuperação dos dados do servidor não foi concluída. Continue em Sistema.";

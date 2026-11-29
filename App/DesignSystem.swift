@@ -211,7 +211,7 @@ extension View {
     }
 
     @ViewBuilder func compactListSections() -> some View {
-        if #available(iOS 17.0, *) { listSectionSpacing(0) }
+        if #available(iOS 17.0, *) { listSectionSpacing(DesignMetrics.sectionGap) }
         else { self }
     }
 

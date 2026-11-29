@@ -1473,3 +1473,7 @@
 "ios_deletion_no_servers" = "没有所有者注册。请在设置 → 钥匙中删除收到的钥匙。";
 
 "ios_server_registration_retry" = "无法连接服务器。请检查网络连接，然后再次点按“保存”。连接信息已保存在此 iPhone 上。";
+
+"ios_privacy_wifi_unavailable_personal" = "此版本的应用无法读取 Wi-Fi 网络名称。位置权限无法改变这一限制。备份中的网络设置会保留。";
+
+"ios_system_backup_server_recovery_pending" = "备份已转移到此 iPhone。服务器数据恢复尚未完成。请在“系统”中继续。";

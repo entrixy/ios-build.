@@ -22,6 +22,35 @@ private final class OwnerStubProtocol: URLProtocol {
 }
 
 final class OwnerAPITests: XCTestCase {
+    func testRecoveryRequiresAnExplicitServerFeatureAndUsesTheAuthenticatedEndpointWithoutRetries() async throws {
+        for (payload,expected) in [(#"{"features":{"owner_restore_v1":true}}"#,true),(#"{"features":{"resumable_registration":true}}"#,false)] {
+            OwnerStubProtocol.handler = { request in
+                XCTAssertEqual(request.httpMethod,"GET"); XCTAssertEqual(request.url?.path,"/api/meta.php")
+                return (200,Data(payload.utf8))
+            }
+            let supported = try await api().supportsOwnerRecovery(server:"owner.invalid")
+            XCTAssertEqual(supported,expected)
+        }
+        let credentials = try OwnerCredentials(deviceID:id,deviceSecret:secret), fingerprint = String(repeating:"c",count:64)
+        let data = Data(#"{"step":"object","type":"call","data_cipher":"v1:public-fixture"}"#.utf8)
+        var calls = 0
+        OwnerStubProtocol.handler = { request in
+            calls += 1; XCTAssertEqual(request.url?.absoluteString,"https://owner.invalid/api/owner_restore.php")
+            let fields = try self.body(request)
+            XCTAssertEqual(Set(fields.keys),["device_id","device_secret","device_fp","step","type","data_cipher"])
+            XCTAssertEqual(fields["device_id"] as? String,self.id)
+            XCTAssertEqual(fields["device_secret"] as? String,self.secret)
+            XCTAssertEqual(fields["device_fp"] as? String,fingerprint)
+            throw URLError(.networkConnectionLost)
+        }
+        do { _ = try await api().restoreOwnerStep(server:"owner.invalid",credentials:credentials,fingerprint:fingerprint,body:data); XCTFail("Lost reply was hidden") }
+        catch { XCTAssertEqual((error as? URLError)?.code,.networkConnectionLost) }
+        XCTAssertEqual(calls,1,"Only explicit checkpoint resume may send recovery again")
+        let override = Data(#"{"step":"object","device_secret":"another-owner"}"#.utf8)
+        do { _ = try await api().restoreOwnerStep(server:"owner.invalid",credentials:credentials,fingerprint:fingerprint,body:override); XCTFail("Payload replaced owner authentication") }
+        catch { }
+        XCTAssertEqual(calls,1)
+    }
     func testResumableRegistrationSendsOnlyReservedWireCredentialsAndRejectsAnotherIdentity() async throws {
         let reservation = try OwnerCredentials(deviceID:String(repeating:"c",count:32),deviceSecret:String(repeating:"d",count:64))
         OwnerStubProtocol.handler = { request in

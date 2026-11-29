@@ -677,19 +677,25 @@ final class AppModel: ObservableObject {
             var imported = try existingIndex.map { try updated[$0].mergingBackup(owner) } ?? owner
             // activate follows a successful explicit host_claim in the durable
             // restore plan. Ordinary sync can never clear known ownership loss.
-            if owner.credentials != nil { imported.ownershipLost = false }
-            imported.lastSynced = nil
-            if var objects = imported.objects {
-                for i in objects.indices { objects[i].available = false }
-                imported.objects = objects
-            }
-            if var keys = imported.issuedKeys {
-                for i in keys.indices where keys[i].keyID != nil && keys[i].state != .revoked { keys[i].state = .unavailable }
-                imported.issuedKeys = keys
-            }
-            if var keys = imported.delegatedKeys {
-                for i in keys.indices where keys[i].state != .revoked { keys[i].state = .unavailable }
-                imported.delegatedKeys = keys
+            if let recovery = imported.recoveryPlan {
+                // The explicit host claim authorizes clearing a denial; retain
+                // every other frozen source field until registry recovery ends.
+                imported.ownershipLost = try recovery.sourceOwner().ownershipLost
+            } else {
+                if owner.credentials != nil { imported.ownershipLost = false }
+                imported.lastSynced = nil
+                if var objects = imported.objects {
+                    for i in objects.indices { objects[i].available = false }
+                    imported.objects = objects
+                }
+                if var keys = imported.issuedKeys {
+                    for i in keys.indices where keys[i].keyID != nil && keys[i].state != .revoked { keys[i].state = .unavailable }
+                    imported.issuedKeys = keys
+                }
+                if var keys = imported.delegatedKeys {
+                    for i in keys.indices where keys[i].state != .revoked { keys[i].state = .unavailable }
+                    imported.delegatedKeys = keys
+                }
             }
             if let existingIndex { updated[existingIndex] = imported } else { updated.append(imported) }
         }
@@ -824,12 +830,12 @@ final class AppModel: ObservableObject {
             for archive in plan.payload.androidArchives ?? [] where !androidArchives.contains(where:{ $0.archiveID == archive.archiveID }) { androidArchives.append(archive) }
             try AndroidBackupDocument.validateArchives(androidArchives)
             var refreshedOwners = owners
-            for index in refreshedOwners.indices where !networkPrivacy.own.isEmpty || refreshedOwners[index].privacyNetworks != nil {
+            for index in refreshedOwners.indices where refreshedOwners[index].recoveryPlan == nil && (!networkPrivacy.own.isEmpty || refreshedOwners[index].privacyNetworks != nil) {
                 try refreshedOwners[index].setPrivacyNetworks(networkPrivacy.own)
             }
             if let defaults = plan.payload.ownerGuestDefaults {
                 ownerGuestDefaults = defaults
-                for index in refreshedOwners.indices where refreshedOwners[index].hostLabel != defaults.ownerName {
+                for index in refreshedOwners.indices where refreshedOwners[index].recoveryPlan == nil && refreshedOwners[index].hostLabel != defaults.ownerName {
                     refreshedOwners[index].hostLabel = defaults.ownerName
                     for key in refreshedOwners[index].issuedKeys ?? [] { refreshedOwners[index].queueKeySettings(key.id) }
                 }
@@ -844,7 +850,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func saveOwners(_ updated: [OwnerAccount], preferences: ObjectCatalogPreferences? = nil) throws {
+    private func saveOwners(_ updated: [OwnerAccount], preferences: ObjectCatalogPreferences? = nil, recoveryTransition: Bool = false) throws {
+        if !recoveryTransition {
+            for existing in owners where existing.recoveryPlan != nil {
+                guard updated.first(where:{ $0.server == existing.server })?.recoveryPlan == existing.recoveryPlan else { throw BackupFailure.busy }
+            }
+        }
+        for owner in updated where owner.recoveryPlan != nil || !(owner.recoveryArchives ?? []).isEmpty { try owner.validate() }
         let preferences = preferences ?? objectPreferences
         try preferences.validate()
         try storage.save(SavedState(identity: identity, guests: guests, journal: journal, actionCode: actionCode, owners: updated, usedOwnerPresses: usedOwnerPresses, pendingRestore: pendingRestore, delegations: delegations, passedAccess: passedAccess, receivedDelegations: receivedDelegations, incomingMessages: incomingMessages, outgoingMessages: outgoingMessages, delegatedJournalLedger: delegatedJournalLedger, appLockEnabled: appLockEnabled, appEntryBiometricEnabled: appEntryBiometricEnabled, objectPreferences: preferences, bleAutomationDisarmed: bleAutomationDisarmed, ownerGuestDefaults: ownerGuestDefaults, companies: companies, androidArchives: androidArchives, androidPendingGuests: androidPendingGuests, selectedOwnerServer: selectedOwnerServer, networkPrivacy: networkPrivacy))
@@ -1223,13 +1235,13 @@ final class AppModel: ObservableObject {
     }
 
     private func syncOwner(_ host: String, fulfillDelegations: Bool = true) async {
-        guard let credentials = owners.first(where: { $0.server == host && $0.ownershipLost != true })?.credentials else { return }
+        guard let credentials = owners.first(where: { $0.server == host && $0.ownershipLost != true && $0.recoveryPlan == nil })?.credentials else { return }
         do {
             let fingerprint = GuestCrypto.hash(identity + Data(host.utf8))
             let data = try await ownerAPI.sync(server: host, credentials: credentials, fingerprint: fingerprint)
             let snapshot = try OwnerSnapshot.decode(data)
             guard pendingRestore == nil else { return }
-            guard let index = owners.firstIndex(where: { $0.server == host && $0.ownershipLost != true && $0.credentials == credentials }) else { return }
+            guard let index = owners.firstIndex(where: { $0.server == host && $0.ownershipLost != true && $0.recoveryPlan == nil && $0.credentials == credentials }) else { return }
             let previousOwner = owners[index]
             let previousObjects = previousOwner.objects ?? []
             var updated = owners
@@ -1338,7 +1350,7 @@ final class AppModel: ObservableObject {
     /// This queue never sends an actuator command or creates a guest identity.
     private func flushOwnerObjectSettings(server: String) async {
         guard foreground, pendingRestore == nil,
-              let start = owners.first(where: { $0.server == server }) else { return }
+              let start = owners.first(where: { $0.server == server && $0.recoveryPlan == nil }) else { return }
         for keyID in (start.bundleRefreshQueue ?? [:]).keys.sorted() {
             guard let index = owners.firstIndex(where: { $0.server == server }),
                   let token = owners[index].bundleRefreshQueue?[keyID],
@@ -1376,7 +1388,7 @@ final class AppModel: ObservableObject {
     /// Metadata retries reuse the SAME durable key/cipher, never an opening.
     private func flushOwnerObjectKeyRotations(server: String) async {
         guard canManageGuestAccess,
-              let owner = owners.first(where: { $0.server == server && $0.ownershipLost != true }) else { return }
+              let owner = owners.first(where: { $0.server == server && $0.ownershipLost != true && $0.recoveryPlan == nil }) else { return }
         for id in (owner.objects ?? []).filter({ $0.keyRotation != nil }).map(\.id) {
             let retryID = server + "|rotation:" + id.uuidString
             if let next = ownerBundleRetryAfter[retryID], next > Date() { continue }
@@ -1420,14 +1432,14 @@ final class AppModel: ObservableObject {
     }
 
     private func scheduleOwnerSettingsRefresh() {
-        guard ownerSettingsTask == nil, foreground, owners.contains(where: { !($0.bundleRefreshQueue ?? [:]).isEmpty || $0.hasObjectKeyRotations }) else { return }
+        guard ownerSettingsTask == nil, foreground, owners.contains(where: { $0.recoveryPlan == nil && (!($0.bundleRefreshQueue ?? [:]).isEmpty || $0.hasObjectKeyRotations) }) else { return }
         let generation = UUID()
         ownerSettingsTaskGeneration = generation
         ownerSettingsTask = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch { break }
                 guard let self, self.foreground else { break }
-                guard self.owners.contains(where: { !($0.bundleRefreshQueue ?? [:]).isEmpty || $0.hasObjectKeyRotations }) else { break }
+                guard self.owners.contains(where: { $0.recoveryPlan == nil && (!($0.bundleRefreshQueue ?? [:]).isEmpty || $0.hasObjectKeyRotations) }) else { break }
                 guard !self.ownerBusy, !self.busy, self.pendingRestore == nil else { continue }
                 self.ownerBusy = true
                 for server in self.owners.map(\.server) {
@@ -2659,7 +2671,7 @@ extension AppModel {
         ownerActionRejections.removeValue(forKey: objectID)
         do {
             guard allowsAction(.owned(server:server,objectID:objectID),automatic:automatic), !busy, !ownerBusy,
-                  let owner = owners.first(where: { $0.server == server && $0.ownershipLost != true }),
+                  let owner = owners.first(where: { $0.server == server && $0.ownershipLost != true && $0.recoveryPlan == nil }),
                   let object = owner.objects?.first(where: { $0.id == objectID }),
                   !owner.registrationPending || object.kind == "ble", object.ownerCardAvailable, !owner.isMoving(objectID) else {
                 throw ActionDenied.message("Объект сейчас недоступен.")
@@ -2896,6 +2908,7 @@ extension AppModel {
         bleVisibleUntil[target] = ProcessInfo.processInfo.systemUptime + TimeInterval(window)
     }
     func objectAvailability(_ entry: CatalogObject, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> CatalogAvailability {
+        if case let .owned(owner,_) = entry, !ownerAccessIsUsable(owner.server) { return .offline }
         if entry.kind == "webhook" { return .neutral }
         if case let .received(guest, _) = entry, guest.paused { return .offline }
         if entry.kind == "ble" {
@@ -3291,7 +3304,7 @@ extension AppModel {
     func ownerAccessIsUsable(_ host: String) -> Bool {
         // A locally authenticated BLE pairing may work before server metadata
         // registration finishes. Missing HTTP credentials are not an eviction.
-        owners.contains { $0.server == host && $0.ownershipLost != true }
+        owners.contains { $0.server == host && $0.ownershipLost != true && $0.recoveryPlan == nil }
     }
 
     /// Once this device learns that its claim was lost, offline owner secrets

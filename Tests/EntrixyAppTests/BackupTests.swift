@@ -1,5 +1,5 @@
 import XCTest
-import EntrixyCore
+@testable import EntrixyCore
 @testable import Entrixy
 
 private final class BackupStorage: StateStorage {
@@ -17,14 +17,17 @@ private final class BackupStorage: StateStorage {
 private final class BackupOwnerAPI: OwnerTransport {
     var calls: [(String, Bool)] = []
     var failServer: String?
+    var claimError: Error?
+    var syncServers: [String] = []
     var beforeClaim: (() -> Void)?
     func register(server: String, accessCode: String) async throws -> OwnerCredentials { throw BackupFailure.invalidPayload }
-    func sync(server: String, credentials: OwnerCredentials, fingerprint: String) async throws -> Data { throw BackupFailure.invalidPayload }
+    func sync(server: String, credentials: OwnerCredentials, fingerprint: String) async throws -> Data { syncServers.append(server); throw BackupFailure.invalidPayload }
     func mutate(server: String, credentials: OwnerCredentials, fingerprint: String, operation: OwnerOperation, body: Data) async throws -> Data {
         XCTAssertEqual(operation, .hostClaim)
         let json = try JSONSerialization.jsonObject(with: body) as! [String: Any]
         let dry = json["dry_run"] as? Int == 1
         calls.append((server, dry))
+        if let claimError { throw claimError }
         if server == failServer { throw URLError(.notConnectedToInternet) }
         if !dry { beforeClaim?() }
         return Data(#"{"ok":1,"claim":"moved"}"#.utf8)
@@ -48,6 +51,73 @@ final class BackupTests: XCTestCase {
         let defaults = UserDefaults(suiteName:suite)!
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
         return (AppSoundCenter(defaults:defaults,directory:directory),defaults,directory,suite)
+    }
+    private func pendingOwnerSource() throws -> SavedState {
+        var state = try source()
+        var owner = state.owners![0]
+        var object = try OwnerObject(masterKey:owner.masterKey,label:"Frozen object",kind:"call",phone:"+12025550123")
+        object.numberID = 7; object.pending = nil; object.available = true
+        owner.objects = [object]; owner.hostLabel = "Frozen owner"
+        owner.lastSynced = Date(timeIntervalSince1970:1_700_000_000)
+        owner.privacyNetworks = [try PrivacyNetwork(ssid:"Frozen owner network")]
+        var key = try OwnerIssuedKey(owner:owner,label:"Frozen guest",numberIDs:[7],welcome:"Frozen welcome",nativeOnly:false,confirmation:true)
+        key.keyID = 21; key.pending = nil; key.state = .paused
+        owner.issuedKeys = [key]; owner.queueKeySettings(key.id)
+        owner.recoveryPlan = try OwnerRecoveryPlan(owner:owner)
+        state.owners = [owner]
+        state.networkPrivacy = try NetworkPrivacyPreferences(own:[PrivacyNetwork(ssid:"Imported global network")])
+        var defaults = OwnerGuestDefaults(); defaults.ownerName = "Imported global name"
+        state.ownerGuestDefaults = defaults
+        return state
+    }
+    func testPendingServerRecoveryBackupRequiresVersionTwoAndRejectsDowngradeBeforeAnyClaim() async throws {
+        let source = try pendingOwnerSource(), payload = IOSBackupPayload(state:source)
+        XCTAssertEqual(payload.version,2); try payload.validate()
+        XCTAssertEqual(IOSBackupPayload(state:try self.source()).version,1)
+        let api = BackupOwnerAPI(), store = BackupStorage(SavedState(identity:targetIdentity,guests:[]))
+        let app = AppModel(storage:store,ownerAPI:api); defer { app.suspend() }
+        let manager = BackupManager(app:app,refreshAfterRestore:false)
+        for version in [1,3] {
+            var corrupt = try XCTUnwrap(JSONSerialization.jsonObject(with:JSONEncoder().encode(payload)) as? [String:Any])
+            corrupt["version"] = version
+            let encrypted = try BackupEnvelope.seal(JSONSerialization.data(withJSONObject:corrupt),password:"test-password")
+            do { try await manager.inspect(encrypted,password:"test-password"); XCTFail("Unsupported recovery schema was accepted") }
+            catch { }
+            XCTAssertNil(manager.preview); XCTAssertNil(app.backupPlan()); XCTAssertTrue(api.calls.isEmpty)
+            XCTAssertEqual(store.state?.identity,targetIdentity)
+        }
+    }
+    func testPendingServerRecoverySurvivesBackupClaimWithoutChangingFrozenMetadata() async throws {
+        let source = try pendingOwnerSource(), original = try XCTUnwrap(source.owners?.first)
+        let api = BackupOwnerAPI(), store = BackupStorage(SavedState(identity:targetIdentity,guests:[]))
+        let app = AppModel(storage:store,ownerAPI:api); defer { app.suspend() }
+        let manager = BackupManager(app:app,refreshAfterRestore:false)
+        try await inspect(source,manager:manager); await manager.restore()
+        XCTAssertNil(app.backupPlan()); XCTAssertEqual(app.owners.first,original)
+        XCTAssertEqual(store.state?.identity,targetIdentity)
+        try XCTUnwrap(app.owners.first).validate()
+        XCTAssertFalse(app.ownerAccessIsUsable(original.server))
+        XCTAssertTrue(try XCTUnwrap(manager.message).contains("Восстановление данных сервера не завершено"))
+        XCTAssertEqual(api.calls.map(\.1),[true,false])
+    }
+    func testPendingOwnerBlocksOnlyItsActionsAndSyncWithoutErasingTheCheckpoint() async throws {
+        let pending = try XCTUnwrap(pendingOwnerSource().owners?.first)
+        var healthy = try XCTUnwrap(source().owners?.last)
+        var otherObject = try OwnerObject(masterKey:healthy.masterKey,label:"Other server",kind:"call",phone:"+12025550124")
+        otherObject.numberID = 9; otherObject.pending = nil; otherObject.available = true; healthy.objects = [otherObject]
+        let api = BackupOwnerAPI(), store = BackupStorage(SavedState(identity:targetIdentity,guests:[],owners:[pending,healthy]))
+        let app = AppModel(storage:store,ownerAPI:api); defer { app.suspend() }
+        let object = try XCTUnwrap(pending.objects?.first)
+        XCTAssertFalse(app.ownerAccessIsUsable(pending.server)); XCTAssertTrue(app.ownerAccessIsUsable(healthy.server))
+        XCTAssertNil(app.ownerActionIntent(server:pending.server,objectID:object.id))
+        XCTAssertEqual(app.objectAvailability(.owned(pending,object)),.offline)
+        XCTAssertEqual(app.objectAvailability(.owned(healthy,otherObject)),.ready)
+        let changed = await app.renameOwnerObject(server:pending.server,objectID:object.id,label:"Must not replace the frozen source")
+        XCTAssertFalse(changed); XCTAssertTrue(api.calls.isEmpty)
+        await app.refreshOwners()
+        XCTAssertFalse(api.syncServers.contains(pending.server)); XCTAssertTrue(api.syncServers.contains(healthy.server))
+        XCTAssertEqual(app.owners.first,pending); XCTAssertEqual(store.state?.owners?.first,pending)
+        XCTAssertTrue(app.journal.isEmpty)
     }
     func testEncryptedExportContainsActualAudioAndSoundPreferences() async throws {
         let (sounds,defaults,directory,suite) = audioFixture()
@@ -154,6 +224,50 @@ final class BackupTests: XCTestCase {
         XCTAssertNotEqual(mover.fingerprints[0].0, mover.fingerprints[0].1)
         XCTAssertEqual(mover.fingerprints[0].1, try MigrationFingerprint.ios(identity: targetIdentity, server: "guest.invalid"))
         XCTAssertTrue(relaunched.journal.isEmpty)
+    }
+    func testRejectedRestoreExplainsCauseWithoutMovingOrLosingSourceCredentials() async throws {
+        let failures: [(Error,String)] = [
+            (OwnerAPI.Failure(status:401,code:"auth"),"Сервер не принял данные доступа"),
+            (OwnerAPI.Failure(status:429,code:"move_too_soon"),"Сервер пока запрещает повторный перенос"),
+            (GuestAPI.Failure(status:0,code:"network_policy_blocked"),"Подключение к серверу запрещено настройками сети")
+        ]
+        for (failure,reason) in failures {
+            let store = BackupStorage(SavedState(identity:targetIdentity,guests:[])), api = BackupOwnerAPI()
+            let app = AppModel(storage:store,ownerAPI:api); defer { app.suspend() }
+            let manager = BackupManager(app:app,refreshAfterRestore:false)
+            let original = try source()
+            try await inspect(original,manager:manager)
+            api.claimError = failure
+            await manager.restore()
+            XCTAssertTrue(try XCTUnwrap(manager.message).contains(reason))
+            XCTAssertEqual(api.calls.count,1); XCTAssertTrue(api.calls.allSatisfy { $0.1 })
+            XCTAssertTrue(app.owners.isEmpty)
+            XCTAssertEqual(store.state?.identity,targetIdentity)
+            XCTAssertEqual(store.state?.pendingRestore?.payload.owners.map(\.masterKey),original.owners?.map(\.masterKey))
+            XCTAssertEqual(store.state?.pendingRestore?.payload.owners.map(\.credentials),original.owners?.map(\.credentials))
+            api.claimError = nil
+            await manager.restore()
+            XCTAssertNil(app.backupPlan()); XCTAssertEqual(app.owners.count,2)
+        }
+    }
+    func testNetworkFailureExplainsRetryAndKeepsOriginalPlan() async throws {
+        let store = BackupStorage(SavedState(identity: targetIdentity, guests: [])), api = BackupOwnerAPI()
+        let app = AppModel(storage: store, ownerAPI: api); defer { app.suspend() }
+        let manager = BackupManager(app: app, refreshAfterRestore: false)
+        let original = try source()
+        try await inspect(original, manager: manager)
+        api.failServer = original.owners![0].server
+        await manager.restore()
+        XCTAssertTrue(try XCTUnwrap(manager.message).contains("Проверьте подключение к интернету"))
+        XCTAssertTrue(try XCTUnwrap(manager.message).contains("«Продолжить»"))
+        XCTAssertEqual(store.state?.identity, targetIdentity)
+        XCTAssertEqual(store.state?.pendingRestore?.payload.owners.map(\.masterKey), original.owners?.map(\.masterKey))
+        XCTAssertTrue(app.owners.isEmpty)
+        XCTAssertTrue(api.calls.allSatisfy { $0.1 })
+        api.failServer = nil
+        await manager.restore()
+        XCTAssertNil(app.backupPlan())
+        XCTAssertEqual(app.owners.count, original.owners?.count)
     }
     func testClaimAcknowledgementWriteFailureRetainsSourcePlan() async throws {
         let store = BackupStorage(SavedState(identity: targetIdentity, guests: [])), api = BackupOwnerAPI()

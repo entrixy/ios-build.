@@ -38,7 +38,7 @@ extension AppModel {
                 label: try object.metadata(masterKey: owner.masterKey)["label"] as? String ?? "",
                 isBLE: object.kind == "ble", incoming: false, issued: false,
                 template: try AutomationTemplate(data: object.localPolicy), ownerTemplate: nil, objectTemplate: nil,
-                allowStream: false, canEdit: canManageGuestAccess && object.pending != .delete && !owner.isMoving(object.id))
+                allowStream: false, canEdit: canManageGuestAccess && owner.recoveryPlan == nil && object.pending != .delete && !owner.isMoving(object.id))
         case .object(.received(let guestID, let objectID)):
             guard let guest = guests.first(where: { $0.id == guestID }),
                   let object = guest.objects.first(where: { $0.id == objectID }) else { throw GuestCrypto.Failure.invalidEnvelope }

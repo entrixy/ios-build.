@@ -28,8 +28,13 @@ struct IOSBackupPayload: Codable {
     let objectPreferences: ObjectCatalogPreferences?
     let networkPrivacy: NetworkPrivacyPreferences?
     init(state: SavedState, created: Date = Date(), androidGuests: [AndroidGuestMigration]? = nil,eventSounds: EventSoundBackup? = nil) {
-        app = "entrixy-ios"; version = 1; self.created = created; sourceIdentity = state.identity
-        owners = state.owners ?? []; guests = state.guests
+        let ownerRows = state.owners ?? []
+        app = "entrixy-ios"
+        // Older clients must reject recovery material instead of silently
+        // ignoring its checkpoints/source archives and exporting a lossy copy.
+        version = ownerRows.contains { $0.recoveryPlan != nil || !($0.recoveryArchives ?? []).isEmpty } ? 2 : 1
+        self.created = created; sourceIdentity = state.identity
+        owners = ownerRows; guests = state.guests
         journal = (state.journal ?? []).filter(\.isAction)
         usedOwnerPresses = state.usedOwnerPresses ?? [:]
         passedAccess = state.passedAccess
@@ -79,7 +84,8 @@ struct IOSBackupPayload: Codable {
         for guest in android { try guest.validate() }
         try objectPreferences?.validate()
         try delegatedJournalLedger?.validate()
-        guard app == "entrixy-ios", version == 1, sourceIdentity.count == 32, owners.count <= 100,
+        guard app == "entrixy-ios", [1,2].contains(version),
+              (version == 2 || owners.allSatisfy { $0.recoveryPlan == nil && ($0.recoveryArchives ?? []).isEmpty }), sourceIdentity.count == 32, owners.count <= 100,
               (!owners.isEmpty || !guests.isEmpty || !android.isEmpty || !(passedAccess ?? []).isEmpty), guests.count <= 1000, journal.count <= 500, usedOwnerPresses.count <= 2048,
               created.timeIntervalSinceReferenceDate.isFinite,
               Set(journal.map(\.id)).count == journal.count,
@@ -256,16 +262,37 @@ final class BackupManager: ObservableObject {
             if let audioStage { try sounds.commitRestore(audioStage,commitAccess:{ try app.finishBackupRestore(plan) }) }
             else { try app.finishBackupRestore(plan) }
             preview = nil
-            message = app.androidPendingGuests.isEmpty
-                ? "Доступы перенесены на этот iPhone. Старый телефон больше не может использовать перенесённые привязки."
-                : "Привязки перенесены. Ключей, ожидающих защищённую связку от владельца: \(app.androidPendingGuests.count). Они сохранены в разделе «Ключи»."
+            if app.owners.contains(where:{ $0.recoveryPlan != nil }) {
+                message = "Копия перенесена на этот iPhone. Восстановление данных сервера не завершено. Продолжите его в разделе «Система»."
+            } else {
+                message = app.androidPendingGuests.isEmpty
+                    ? "Доступы перенесены на этот iPhone. Старый телефон больше не может использовать перенесённые привязки."
+                    : "Привязки перенесены. Ключей, ожидающих защищённую связку от владельца: \(app.androidPendingGuests.count). Они сохранены в разделе «Ключи»."
+            }
         } catch {
             // The saved plan retains old-device proofs if a later server or a write failed.
-            let code = (error as? OwnerAPI.Failure)?.code ?? (error as? GuestAPI.Failure)?.code
-            message = code == "move_too_soon"
-                ? "Сервер пока запрещает повторный перенос устройства. План сохранён; продолжите после окончания ограничения."
-                : "Перенос не завершён. Уже перенесённые доступы сохранены; оставшиеся можно перенести кнопкой «Продолжить»."
+            message = Self.restoreFailureMessage(error)
         }
+    }
+    /// Do not expose server responses, credentials or filenames in the dialog.
+    /// The durable plan is retained for every failure, including lost replies.
+    static func restoreFailureMessage(_ error: Error) -> String {
+        let code = (error as? OwnerAPI.Failure)?.code ?? (error as? GuestAPI.Failure)?.code
+        let reason: String
+        switch code {
+        case "move_too_soon": reason = "Сервер пока запрещает повторный перенос устройства. Дождитесь окончания ограничения."
+        case "auth", "unauthorized": reason = "Сервер не принял данные доступа из резервной копии. Проверьте, действует ли этот доступ на исходном телефоне."
+        case "network_policy_blocked": reason = "Подключение к серверу запрещено настройками сети. Проверьте разрешение мобильного интернета в разделе «Система»."
+        default:
+            if error is URLError {
+                reason = "Не удалось получить ответ сервера. Проверьте подключение к интернету и повторите попытку."
+            } else if error is KeychainStore.Failure {
+                reason = "Не удалось сохранить данные на iPhone. Повторите попытку после разблокировки телефона."
+            } else {
+                reason = "Не удалось завершить перенос данных. Повторите попытку; если ошибка повторяется, сохраните диагностический архив."
+            }
+        }
+        return reason + " План переноса сохранён. Уже перенесённые доступы остаются на этом iPhone. Для повторной попытки нажмите «Продолжить» в разделе резервных копий."
     }
     func clearPreview() { preview = nil; message = nil }
     func recoverImportedGuest(_ id: String) async {

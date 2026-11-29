@@ -2,6 +2,23 @@ import XCTest
 @testable import Entrixy
 
 final class SystemMessageLocalizationTests: XCTestCase {
+    func testLegacyTransferStatusesHavePlainRussianPresentationAndKeepOtherTranslations() {
+        let raw = "Результат передачи связки пока не подтверждён. Обновление не повторяет запрос."
+        XCTAssertEqual(ProductText.systemMessage(raw,language:"ru"),
+                       "Сервер ещё не подтвердил передачу данных доступа. Обновите данные сервера, чтобы проверить результат.")
+        XCTAssertEqual(raw,"Результат передачи связки пока не подтверждён. Обновление не повторяет запрос.")
+        for language in ["en","de","es","fr","pt","zh"] {
+            XCTAssertNotEqual(ProductText.systemMessage(raw,language:language),raw,language)
+        }
+        XCTAssertEqual(ProductText.systemMessage("Связка пока не подтверждена. Исходный ключ и данные получателя сохранены.",language:"ru"),
+                       "Не удалось подтвердить данные ключа. Исходный ключ и данные получателя сохранены.")
+        let pending = "Привязки перенесены. Ключей, ожидающих защищённую связку от владельца: 2. Они сохранены в разделе «Ключи»."
+        XCTAssertEqual(ProductText.systemMessage(pending,language:"ru"),
+                       "Доступ перенесён. Ключи, ожидающие данных от владельца: 2. Они сохранены в разделе «Ключи».")
+        for value in ["Связка","поручительство","Мои ворота"] {
+            XCTAssertEqual(ProductText.systemMessage(value,language:"ru"),value)
+        }
+    }
     func testCommandUncertaintyAndControllerRefusalUseTheSelectedLanguageWithoutChangingRawStatus() {
         let raw = "Результат Bluetooth-команды неизвестен. Автоматического повтора не будет."
         XCTAssertEqual(ProductText.systemMessage(raw,language:"ru"),raw)

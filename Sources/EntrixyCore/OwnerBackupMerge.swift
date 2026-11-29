@@ -6,7 +6,33 @@ public extension OwnerAccount {
     func mergingBackup(_ source: OwnerAccount) throws -> OwnerAccount {
         try validate(); try source.validate()
         guard server == source.server, masterKey == source.masterKey, credentials == source.credentials else { throw GuestCrypto.Failure.invalidKey }
+        func archives() throws -> [OwnerRecoveryPlan]? {
+            var result = recoveryArchives ?? []
+            for incoming in source.recoveryArchives ?? [] {
+                if let existing = result.first(where:{ $0.id == incoming.id }) {
+                    guard existing == incoming else { throw GuestCrypto.Failure.invalidEnvelope }
+                } else { result.append(incoming) }
+            }
+            return result.isEmpty ? nil : result
+        }
+        // A pending recovery freezes its complete namespace. Ordinary backup
+        // merging cannot silently drop its checkpoint or mix another version.
+        if recoveryPlan != nil || source.recoveryPlan != nil {
+            var first = self, second = source
+            first.recoveryPlan = nil; first.recoveryArchives = nil
+            second.recoveryPlan = nil; second.recoveryArchives = nil
+            if first.ownershipLost == true { first.ownershipLost = try (recoveryPlan ?? source.recoveryPlan)!.sourceOwner().ownershipLost }
+            if second.ownershipLost == true { second.ownershipLost = try (source.recoveryPlan ?? recoveryPlan)!.sourceOwner().ownershipLost }
+            guard first == second else { throw GuestCrypto.Failure.invalidEnvelope }
+            if let first = recoveryPlan, let second = source.recoveryPlan, first != second { throw GuestCrypto.Failure.invalidEnvelope }
+            var result = self
+            result.recoveryPlan = recoveryPlan ?? source.recoveryPlan
+            result.recoveryArchives = try archives()
+            if ownershipLost == true || source.ownershipLost == true { result.ownershipLost = true }
+            try result.validate(); return result
+        }
         var merged = self
+        merged.recoveryArchives = try archives()
         merged.hostLabel = hostLabel ?? source.hostLabel
         merged.serverSettings = serverSettings ?? source.serverSettings
         if ownershipLost == true || source.ownershipLost == true { merged.ownershipLost = true }

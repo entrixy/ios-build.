@@ -78,7 +78,11 @@ struct AutomationWiFiNetwork: Equatable {
         }
     }
 
+    /// Personal signing omits the Wi-Fi information entitlement. Location
+    /// permission cannot add it, so never offer that permission as a remedy.
+    var canReadWiFiIdentity: Bool { Bundle.main.object(forInfoDictionaryKey:"EntrixyBuildVariant") as? String != "personal" }
     func refreshNetwork() {
+        guard canReadWiFiIdentity else { network = nil; networkObservedAt = nil; return }
         NEHotspotNetwork.fetchCurrent { [weak self] value in
             Task { @MainActor in
                 self?.network = value.map { AutomationWiFiNetwork(ssid: $0.ssid, bssid: $0.bssid.lowercased()) }
@@ -87,6 +91,7 @@ struct AutomationWiFiNetwork: Equatable {
         }
     }
     func requestNetworkAccess() {
+        guard canReadWiFiIdentity else { return }
         if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
         refreshNetwork()
     }

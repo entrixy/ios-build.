@@ -4,6 +4,8 @@ import FoundationNetworking
 #endif
 
 public protocol OwnerTransport {
+    func supportsOwnerRecovery(server: String) async throws -> Bool
+    func restoreOwnerStep(server: String, credentials: OwnerCredentials, fingerprint: String, body: Data) async throws -> Data
     func supportsResumableRegistration(server: String) async throws -> Bool
     func register(server: String, accessCode: String, accountToken: String?, reservation: OwnerCredentials) async throws -> OwnerCredentials
     func dataDeletion(server: String, credentials: OwnerCredentials?, receipt: DataDeletionReceipt, accountToken: String?, submit: Bool) async throws -> DataDeletionResult
@@ -20,6 +22,8 @@ public protocol OwnerTransport {
 }
 
 public extension OwnerTransport {
+    func supportsOwnerRecovery(server: String) async throws -> Bool { false }
+    func restoreOwnerStep(server: String, credentials: OwnerCredentials, fingerprint: String, body: Data) async throws -> Data { throw GuestCrypto.Failure.invalidEnvelope }
     func supportsResumableRegistration(server: String) async throws -> Bool { false }
     func register(server: String, accessCode: String, accountToken: String?, reservation: OwnerCredentials) async throws -> OwnerCredentials {
         throw GuestCrypto.Failure.invalidEnvelope
@@ -91,6 +95,15 @@ public final class OwnerAPI: OwnerTransport {
         return credentials
     }
 
+    public func supportsOwnerRecovery(server: String) async throws -> Bool {
+        let host = try GuestInvite.normalizeServer(server)
+        guard let url = URL(string:"https://\(host)/api/meta.php") else { throw GuestCrypto.Failure.invalidEnvelope }
+        let (data,response) = try await sessions.session(for:url).data(from:url)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, data.count <= 4_194_304,
+              let json = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+              let features = json["features"] as? [String:Any] else { return false }
+        return (features["owner_restore_v1"] as? NSNumber)?.boolValue == true
+    }
     public func supportsResumableRegistration(server: String) async throws -> Bool {
         let host = try GuestInvite.normalizeServer(server)
         guard let url = URL(string:"https://\(host)/api/meta.php") else { throw GuestCrypto.Failure.invalidEnvelope }
@@ -148,7 +161,13 @@ public final class OwnerAPI: OwnerTransport {
         return data
     }
 
+    public func restoreOwnerStep(server: String, credentials: OwnerCredentials, fingerprint: String, body: Data) async throws -> Data {
+        try await authenticatedPost(server:server,credentials:credentials,fingerprint:fingerprint,endpoint:"owner_restore",body:body)
+    }
     public func mutate(server: String, credentials: OwnerCredentials, fingerprint: String, operation: OwnerOperation, body: Data) async throws -> Data {
+        try await authenticatedPost(server:server,credentials:credentials,fingerprint:fingerprint,endpoint:operation.rawValue,body:body)
+    }
+    private func authenticatedPost(server: String, credentials: OwnerCredentials, fingerprint: String, endpoint: String, body: Data) async throws -> Data {
         try credentials.validate()
         guard fingerprint.utf8.count == 64, fingerprint.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
               var fields = try JSONSerialization.jsonObject(with: body) as? [String: Any],
@@ -158,7 +177,7 @@ public final class OwnerAPI: OwnerTransport {
         fields["device_id"] = credentials.deviceID
         fields["device_secret"] = credentials.deviceSecret
         fields["device_fp"] = fingerprint
-        return try await post(server: server, endpoint: operation.rawValue, body: fields)
+        return try await post(server: server, endpoint: endpoint, body: fields)
     }
 
     public func companyInvite(server: String, code: String) async throws -> KnownCompany {

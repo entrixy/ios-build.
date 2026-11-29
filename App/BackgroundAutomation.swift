@@ -84,6 +84,7 @@ extension AppModel {
     var automationIsForeground: Bool { isForeground }
     var canObserveAutomation: Bool { canManageGuestAccess || (backgroundMonitoring && storageAllowsAutomation) }
     func allowsAction(_ target: ObjectReference, automatic: Bool) -> Bool {
+        if case let .owned(server,_) = target, !ownerAccessIsUsable(server) { return false }
         if canManageGuestAccess { return true }
         guard automatic, backgroundMonitoring, storageAllowsAutomation,
               let scope = backgroundActionScope, let context = try? automationContext(.object(target)),

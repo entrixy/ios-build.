@@ -175,6 +175,7 @@ struct SettingsScreen: View {
                     if model.privacyRouter != nil { NetworkPrivacySettingsSection(sensors:model.automationSensors) }
                     Section {
                         NavigationLink(ProductText.string("ios_messages")) { MessagesScreen() }
+                            .accessibilityIdentifier("system-messages")
                         NavigationLink(ProductText.string("ios_licenses")) { LicenseScreen() }
                         KeyValueRow(title: ProductText.string("ios_version"), value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
                     }

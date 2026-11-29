@@ -35,12 +35,14 @@ struct NetworkPrivacySettingsSection: View {
                 }
             } else {
                 Section {
-                    Text(ProductText.string("ios_privacy_unknown_wifi")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                    Text(ProductText.string(sensors.canReadWiFiIdentity ? "ios_privacy_unknown_wifi" : "ios_privacy_wifi_unavailable_personal")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                        .accessibilityIdentifier("privacy-unknown-wifi")
                 }
-                if sensors.locationAuthorization == .notDetermined {
+                if sensors.canReadWiFiIdentity && sensors.locationAuthorization == .notDetermined {
                     Section {
                         Button(ProductText.string("ios_privacy_wifi_permission")) { sensors.requestNetworkAccess() }
                             .buttonStyle(SecondaryActionStyle()).actionListRow()
+                            .accessibilityIdentifier("privacy-wifi-permission")
                     }
                 }
             }

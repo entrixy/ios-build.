@@ -25,6 +25,9 @@ def inspect_personal(app):
         raise ValueError('Missing camera decoder license/source access notice')
     if any(path.name.startswith(('camera-decoder.', 'dash-init-', 'dash-seg-')) for path in app.rglob('*')):
         raise ValueError('Personal package contains unit-test camera fixtures')
+    subprocess.run(['swift', str(Path(__file__).with_name('verify_app_icon.swift')),
+                    str(Path(__file__).resolve().parent.parent / 'App/Assets.xcassets/AppIcon.appiconset/AppIcon.png'),
+                    str(app)], check=True, timeout=90)
     return record
 
 

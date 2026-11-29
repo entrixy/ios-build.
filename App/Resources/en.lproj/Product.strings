@@ -1473,3 +1473,7 @@
 "ios_deletion_no_servers" = "No owner registrations. Remove received keys in Settings → Keys.";
 
 "ios_server_registration_retry" = "Could not connect to the server. Check your internet connection and tap Save again. The connection details are saved on this iPhone.";
+
+"ios_privacy_wifi_unavailable_personal" = "This version of the app cannot read the Wi-Fi network name. Location permission cannot change this. Networks from your backup are retained.";
+
+"ios_system_backup_server_recovery_pending" = "The backup has been transferred to this iPhone. Server data recovery is unfinished. Continue it under System.";

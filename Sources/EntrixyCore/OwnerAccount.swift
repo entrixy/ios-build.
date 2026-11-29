@@ -24,6 +24,8 @@ public struct OwnerAccount: Codable, Identifiable, Equatable {
     public var bundleRefreshQueue: [String: String]?
     public var registrationPhase: OwnerRegistrationPhase?
     public var registrationReservation: OwnerCredentials?
+    public var recoveryPlan: OwnerRecoveryPlan?
+    public var recoveryArchives: [OwnerRecoveryPlan]?
     public var serverSettings: OwnerServerSettings?
     public var ownershipLost: Bool?
     public var privacyNetworks: [PrivacyNetwork]?
@@ -42,6 +44,11 @@ public struct OwnerAccount: Codable, Identifiable, Equatable {
     }
 
     public func validate() throws {
+        let archives = recoveryArchives ?? []
+        guard archives.count <= 10, Set(archives.map(\.id)).count == archives.count,
+              recoveryPlan == nil || !archives.contains(where:{ $0.id == recoveryPlan?.id }) else { throw GuestCrypto.Failure.invalidEnvelope }
+        try recoveryPlan?.validate(owner:self)
+        for archive in archives { try archive.validateArchive(owner:self) }
         try serverSettings?.validate()
         try PrivacyNetwork.validate(privacyNetworks ?? [])
         guard server == (try GuestInvite.normalizeServer(server)), masterKey.count == 32 else {

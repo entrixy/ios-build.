@@ -1473,3 +1473,7 @@
 "ios_deletion_no_servers" = "Keine Eigentümerregistrierungen. Empfangene Schlüssel unter Einstellungen → Schlüssel entfernen.";
 
 "ios_server_registration_retry" = "Die Verbindung zum Server ist fehlgeschlagen. Prüfen Sie Ihre Internetverbindung und tippen Sie erneut auf Speichern. Die Verbindungsdaten sind auf diesem iPhone gespeichert.";
+
+"ios_privacy_wifi_unavailable_personal" = "Diese App-Version kann den Namen des WLAN-Netzes nicht lesen. Die Standortfreigabe ändert daran nichts. Netzwerke aus Ihrer Sicherung bleiben erhalten.";
+
+"ios_system_backup_server_recovery_pending" = "Die Sicherung wurde auf dieses iPhone übertragen. Die Wiederherstellung der Serverdaten ist noch nicht abgeschlossen. Setzen Sie sie unter System fort.";

@@ -25,7 +25,19 @@ enum ProductText {
     /// Stored status text remains untouched, including comparisons in flight.
     static func systemMessage(_ value:String,language requested:String? = nil) -> String {
         let selected = requested ?? language
-        guard selected != "ru",languages.contains(selected) else { return value }
+        guard languages.contains(selected) else { return value }
+        if let key = legacyTransferPhrases[value] { return resolved(key,arguments:[],language:selected) }
+        let countKey = "ios_system_restored_pending_keys_fmt"
+        for template in [russianTable[countKey],legacyPendingTemplate].compactMap({ $0 }) {
+            let parts = template.components(separatedBy:"%1$d")
+            if parts.count == 2,value.hasPrefix(parts[0]),value.hasSuffix(parts[1]) {
+                let digits = value.dropFirst(parts[0].count).dropLast(parts[1].count)
+                if !digits.isEmpty,digits.allSatisfy({ $0.isASCII && $0.isNumber }),let count = Int(digits) {
+                    return resolved(countKey,arguments:[count],language:selected)
+                }
+            }
+        }
+        guard selected != "ru" else { return value }
         if let key = systemPhrases[value] { return resolved(key,arguments:[],language:selected) }
         for key in ["ios_system_ble_not_sent_prefix","ios_system_pairing_failed_prefix","ios_system_settings_transfer_failed_prefix"] {
             guard let prefix = russianTable[key],value.hasPrefix(prefix) else { continue }
@@ -33,18 +45,18 @@ enum ProductText {
             let detail = systemPhrases[tail].map { resolved($0,arguments:[],language:selected) } ?? tail
             return resolved(key,arguments:[],language:selected) + detail
         }
-        let key = "ios_system_restored_pending_keys_fmt"
-        if let template = russianTable[key] {
-            let parts = template.components(separatedBy:"%1$d")
-            if parts.count == 2,value.hasPrefix(parts[0]),value.hasSuffix(parts[1]) {
-                let digits = value.dropFirst(parts[0].count).dropLast(parts[1].count)
-                if !digits.isEmpty,digits.allSatisfy({ $0.isASCII && $0.isNumber }),let count = Int(digits) {
-                    return resolved(key,arguments:[count],language:selected)
-                }
-            }
-        }
         return value
     }
+    // Preserve recognition of existing operation statuses while presenting
+    // clearer wording. These aliases never rewrite stored state or user text.
+    private static let legacyTransferPhrases = [
+        "Связка пока не подтверждена. Исходный ключ и данные получателя сохранены.":"ios_system_restore_bundle_pending",
+        "Результат передачи связки пока не подтверждён. Обновление не повторяет запрос.":"ios_system_bundle_transfer_check_only",
+        "Не удалось сохранить связку. На сервер она не отправлялась.":"ios_system_bundle_save_not_sent",
+        "Ответ передачи связки не подтверждён. Данные получателя сохранены; сначала обновите сервер.":"ios_system_bundle_response_unknown",
+        "Отзыв не завершён. Ссылка скрыта, поручительства остановлены; проверьте данные перед повтором отзыва.":"ios_system_pass_revocation_incomplete"
+    ]
+    private static let legacyPendingTemplate: String? = "Привязки перенесены. Ключей, ожидающих защищённую связку от владельца: %1$d. Они сохранены в разделе «Ключи»."
     private static let russianTable: [String:String] = {
         guard let folder = Bundle.main.path(forResource:"ru",ofType:"lproj"),
               let bytes = try? Data(contentsOf:URL(fileURLWithPath:folder).appendingPathComponent("Product.strings")),
