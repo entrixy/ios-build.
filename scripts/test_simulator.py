@@ -201,6 +201,14 @@ def main():
             retain_contact_receipt(device,complete=args.complete_suite)
         tests_succeeded = True
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError, ValueError):
+        if contact_required:
+            try:
+                retain_contact_receipt(device,complete=args.complete_suite)
+            except (OSError,subprocess.SubprocessError,RuntimeError,ValueError) as diagnostic_error:
+                # Preserve the original XCTest failure, including when the UI
+                # passed but a hosted case failed. The report allowlist still
+                # rejects secrets and incomplete reports cannot pass the gate.
+                print('Contact/server receipt diagnostic:',type(diagnostic_error).__name__,flush=True)
         # Retain the exact failed UI frame/hierarchy instead of guessing from a
         # different capture process. Diagnostics must not hide the test failure.
         results = [result] if explicit_result and result.exists() else list(Path('.local-checks/DerivedData/Logs/Test').glob('*.xcresult'))

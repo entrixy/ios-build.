@@ -157,6 +157,22 @@ private final class LiveRegistrationStorage: StateStorage {
             let refreshStart = Date()
             let alreadyRefreshing = guest.busy
             await guest.refresh()
+            if let transport = guest.guestRefreshFailureForTesting {
+                // A failed read must keep the original access and let the
+                // production watcher reconnect. Do not call refresh again or
+                // retry rename; require actual fresh authenticated WSS data.
+                XCTAssertEqual(transport,"NSPOSIXErrorDomain:57; taskCancelled=false")
+                XCTAssertFalse(alreadyRefreshing)
+                XCTAssertEqual(guest.guests.first?.invite,received.invite)
+                XCTAssertTrue(guest.journal.isEmpty)
+                let recovered = await eventually {
+                    guest.connection(for:received.id) == .connected &&
+                    guest.guests.first?.objects.first?.label == "iOS live renamed" &&
+                    (guest.guests.first?.checkedAt ?? .distantPast) >= refreshStart
+                }
+                XCTAssertTrue(recovered,"Production WSS reconnect did not recover the failed read: \(transport)")
+                print("LIVE_GUEST_READ_RECOVERY observed ENOTCONN; authenticated fresh WSS=\(recovered); test resubmissions=0")
+            }
             XCTAssertEqual(guest.guests.first?.objects.first?.label,"iOS live renamed",
                 "Guest retained stale metadata; alreadyRefreshing=\(alreadyRefreshing), busy=\(guest.busy), refreshedAfterRename=\((guest.guests.first?.checkedAt ?? .distantPast) >= refreshStart), connection=\(guest.connection(for:received.id)), transport=\(guest.guestRefreshFailureForTesting ?? "none")")
             // Distinguish a rejected/stale owner update from a stale guest view.

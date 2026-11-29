@@ -42,6 +42,21 @@ class ReviewPipelineTests(unittest.TestCase):
                 prepare.assert_called_once_with(products,capture=False)
                 cleanup.assert_not_called()
 
+    def testFailedXCTestRetainsContactReceiptButNeverConvertsFailureToSuccess(self):
+        from test_simulator import main
+        with tempfile.TemporaryDirectory() as root, contextlib.chdir(root):
+            products = Path('.local-checks/DerivedData/Build/Products')
+            products.mkdir(parents=True); (products/'original.xctestrun').write_text('fixture')
+            def metadata(command,**kwargs):
+                if '--show-sdk-version' in command: return '26.2'
+                return json.dumps({'runtimes':[{'isAvailable':True,'identifier':'com.apple.CoreSimulator.SimRuntime.iOS-26-2','version':'26.2'}]})
+            args = ['test_simulator.py','--use-built-tests','--prepared-device','prepared.json','--keep-prepared-device','--test',CONTACT_UI_TEST]
+            failure = subprocess.CalledProcessError(65,['xcodebuild'])
+            with patch('sys.argv',args), patch('test_simulator.subprocess.check_output',side_effect=metadata), patch('test_simulator.subprocess.run'), patch('test_simulator.prepared_device',return_value='owned-device'), patch('test_simulator.review_test_products',return_value=products/'original-complete.xctestrun'), patch('test_simulator.contact_receipt_path',return_value=Path('receipt.json')), patch('test_simulator.run_xctest',side_effect=failure), patch('test_simulator.retain_fixture_input_trace'), patch('test_simulator.retain_contact_receipt') as retain:
+                with self.assertRaises(subprocess.CalledProcessError) as caught: main()
+                self.assertIs(caught.exception,failure)
+                retain.assert_called_once_with('owned-device',complete=False)
+
     def testActualContactReceiptIsRequiredForBothWholeSuiteAndExactUISelection(self):
         from types import SimpleNamespace
         for selected,native,expected in [([],False,True),([],True,False),([CONTACT_UI_TEST],False,True),([CONTACT_UI_TEST],True,True),(['EntrixyAppTests/BackupTests'],False,False)]:
