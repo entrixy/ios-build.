@@ -19,8 +19,10 @@ import EntrixyCore
             lock.lock(); self.address = address; self.ready = ready; self.restricted = restricted; self.forcedClosed = forcedClosed; lock.unlock()
         }
         func configure(_ configuration: URLSessionConfiguration) {
-            lock.lock(); let address = address; lock.unlock()
-            if #available(iOS 17.0,*),let address { address.configure(configuration) }
+            lock.lock(); let address = address; let restricted = restricted; lock.unlock()
+            // Ordinary networks use URLSession's system route directly. Only
+            // a persisted restriction needs the authenticated cellular tunnel.
+            if #available(iOS 17.0,*),restricted,let address { address.configure(configuration) }
         }
         func authorize(_ url: URL) throws {
             lock.lock(); let permitted = ready && !forcedClosed && !routeBlocked && (!restricted || address != nil); lock.unlock()

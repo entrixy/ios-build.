@@ -1471,3 +1471,5 @@
 "ios_deletion_error" = "无法取得服务器确认。请求已保存在此手机上，请查看其状态。";
 "ios_deletion_not_found" = "服务器未找到此请求。您可以使用同一请求编号确认并发送。";
 "ios_deletion_no_servers" = "没有所有者注册。请在设置 → 钥匙中删除收到的钥匙。";
+
+"ios_server_registration_retry" = "无法连接服务器。请检查网络连接，然后再次点按“保存”。连接信息已保存在此 iPhone 上。";

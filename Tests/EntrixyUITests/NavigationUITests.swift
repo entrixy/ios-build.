@@ -751,6 +751,33 @@ final class NavigationUITests: XCTestCase {
         XCTAssertGreaterThan(app.textFields["Название"].frame.minY, types.last!.frame.minY)
         reviewCapture("add-object-call")
     }
+    func testContactPickerPopulatesSingleAndChosenMultipleNumberWithoutClosingTheObjectForm() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--stage-two","empty","--contact-picker-regression","-AppleLanguages","(ru)","-AppleLocale","ru_RU"]
+        app.launch(); activeApp = app
+        XCTAssertTrue(app.buttons["Добавить объект"].waitForExistence(timeout:20))
+        app.buttons["Добавить объект"].tap()
+        let contactButton = app.buttons["Добавить из контактов"]
+        XCTAssertTrue(contactButton.waitForExistence(timeout:10))
+        for _ in 0..<5 { if contactButton.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(contactButton.isHittable); contactButton.tap()
+        let single = app.staticTexts["Entrixy Picker Regression Single"]
+        XCTAssertTrue(single.waitForExistence(timeout:15)); single.tap()
+        let phone = app.textFields["Номер для звонка"]
+        XCTAssertTrue(phone.waitForExistence(timeout:10))
+        XCTAssertEqual(phone.value as? String,"+12025550123")
+        XCTAssertEqual(app.textFields["Название"].value as? String,"Entrixy Picker Regression Single")
+        for _ in 0..<5 { if contactButton.isHittable { break }; app.swipeUp() }
+        contactButton.tap()
+        let multiple = app.staticTexts["Entrixy Picker Regression Multiple"]
+        XCTAssertTrue(multiple.waitForExistence(timeout:15)); multiple.tap()
+        let chosen = app.staticTexts.matching(NSPredicate(format:"label CONTAINS %@","0125")).firstMatch
+        XCTAssertTrue(chosen.waitForExistence(timeout:10)); chosen.tap()
+        XCTAssertTrue(phone.waitForExistence(timeout:10))
+        XCTAssertEqual(phone.value as? String,"+12025550125")
+        // Selecting a different phone must preserve an already entered name.
+        XCTAssertEqual(app.textFields["Название"].value as? String,"Entrixy Picker Regression Single")
+    }
     func testActualWebhookEditorContainsAndroidFieldsAndAutomationRoute() {
         let app = launch("owner-expanded")
         app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","object-edit-owner:")).firstMatch.tap()

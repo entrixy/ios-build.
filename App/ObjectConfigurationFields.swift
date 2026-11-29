@@ -151,23 +151,49 @@ struct ObjectPhoneContactPicker: UIViewControllerRepresentable {
     let selected: (String,String) -> Void
     var cancelled: () -> Void = {}
     func makeCoordinator() -> Coordinator { Coordinator(selected, cancelled: cancelled) }
-    func makeUIViewController(context:Context) -> CNContactPickerViewController {
+    func makeUIViewController(context:Context) -> HostController {
         let picker=CNContactPickerViewController();picker.delegate=context.coordinator
         picker.displayedPropertyKeys=[CNContactPhoneNumbersKey]
         picker.predicateForEnablingContact=NSPredicate(format:"phoneNumbers.@count > 0")
-        picker.predicateForSelectionOfContact=NSPredicate(value: false)
+        picker.predicateForSelectionOfContact=NSPredicate(format:"phoneNumbers.@count == 1")
         picker.predicateForSelectionOfProperty=NSPredicate(format:"key == %@", CNContactPhoneNumbersKey)
-        return picker
+        return HostController(picker:picker)
     }
-    func updateUIViewController(_ uiViewController:CNContactPickerViewController,context:Context) {}
+    func updateUIViewController(_ uiViewController:HostController,context:Context) {
+        context.coordinator.selected = selected
+        context.coordinator.cancelled = cancelled
+    }
+    /// Contacts owns its dismissal. Present it from a retained UIKit host so
+    /// its automatic dismissal cannot dismiss SwiftUI's containing form.
+    final class HostController: UIViewController {
+        let picker: CNContactPickerViewController
+        private var opened = false
+        init(picker: CNContactPickerViewController) { self.picker = picker; super.init(nibName:nil,bundle:nil) }
+        required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard !opened else { return }; opened = true
+            present(picker,animated:true)
+        }
+    }
     final class Coordinator:NSObject,CNContactPickerDelegate {
-        let selected:(String,String)->Void
-        let cancelled: () -> Void
+        var selected:(String,String)->Void
+        var cancelled: () -> Void
         init(_ selected:@escaping(String,String)->Void, cancelled:@escaping()->Void) { self.selected=selected; self.cancelled=cancelled }
         func contactPickerDidCancel(_ picker: CNContactPickerViewController) { cancelled() }
+        func contactPicker(_ picker: CNContactPickerViewController,didSelect contact: CNContact) {
+            guard contact.phoneNumbers.count == 1, let number = contact.phoneNumbers.first?.value else { return }
+            selectPhone(number,contact:contact)
+        }
         func contactPicker(_ picker:CNContactPickerViewController,didSelect contactProperty:CNContactProperty) {
-            guard let number=contactProperty.value as? CNPhoneNumber else { return }
-            selected(number.stringValue,CNContactFormatter.string(from:contactProperty.contact,style:.fullName) ?? "")
+            guard contactProperty.key == CNContactPhoneNumbersKey,
+                  let number=contactProperty.value as? CNPhoneNumber else { return }
+            selectPhone(number,contact:contactProperty.contact)
+        }
+        func selectPhone(_ number: CNPhoneNumber,contact: CNContact) {
+            let phone = number.stringValue.filter { !$0.isWhitespace && !"-()".contains($0) }
+            let name = (CNContactFormatter.string(from:contact,style:.fullName) ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
+            selected(phone,name.isEmpty ? phone : name)
         }
 
     }

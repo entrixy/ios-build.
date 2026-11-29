@@ -1471,3 +1471,5 @@
 "ios_deletion_error" = "Não foi possível obter confirmação do servidor. O pedido permanece neste telefone; consulte o estado.";
 "ios_deletion_not_found" = "O servidor não encontrou este pedido. Pode confirmá-lo e enviá-lo com o mesmo identificador.";
 "ios_deletion_no_servers" = "Não há registos de proprietário. Remova as chaves recebidas em Definições → Chaves.";
+
+"ios_server_registration_retry" = "Não foi possível conectar ao servidor. Verifique sua conexão com a Internet e toque em Salvar novamente. Os dados de conexão estão salvos neste iPhone.";

@@ -88,6 +88,7 @@ struct AddOwnerObjectScreen: View {
     @State private var claimCode = ""
     @State private var pairing = false
     @State private var contacts = false
+    @State private var contactFixturePrepared = false
     @FocusState private var editingName: Bool
     var embedded = false
     var completion: ((ObjectReference?) -> Void)? = nil
@@ -187,6 +188,11 @@ struct AddOwnerObjectScreen: View {
         .task {
             #if DEBUG && targetEnvironment(simulator)
             if StageTwoCapture.current == .addObject { kind = "ble"; label = ProductText.string("ios_ble_object_new") }
+            if !contactFixturePrepared {
+                contactFixturePrepared = true
+                do { try ContactPickerRegressionFixture.prepare() }
+                catch { model.errorMessage = "Contact picker regression fixture failed" }
+            }
             #endif
         }
         .navigationDestination(isPresented: $pairing) {
@@ -196,7 +202,7 @@ struct AddOwnerObjectScreen: View {
         .sheet(isPresented: $contacts) {
             ObjectPhoneContactPicker(selected: { number, name in
                 phone = number.filter { !" -()".contains($0) }
-                if label.isEmpty { label = String(name.prefix(64)) }
+                if label.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty { label = String(name.prefix(64)) }
                 contacts = false
             }, cancelled: { contacts = false })
         }
@@ -213,9 +219,7 @@ struct AddOwnerObjectScreen: View {
         guard complete, !model.ownerBusy, !model.busy else { return }
         let server = destinationServer
         // Opening a form never registers a replacement owner identity.
-        if !model.owners.contains(where: { $0.server == server }) {
-            guard await model.addOwner(server: server, accessCode: "") else { return }
-        }
+        guard await model.ensureOwnerAccess(server:server) else { return }
         guard model.owners.first(where: { $0.server == server })?.credentials != nil else {
             model.errorMessage = ProductText.string("ios_owner_finish_registration")
             return

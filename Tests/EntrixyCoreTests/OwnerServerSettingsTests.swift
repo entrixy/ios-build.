@@ -2,6 +2,37 @@ import XCTest
 @testable import EntrixyCore
 
 final class OwnerServerSettingsTests: XCTestCase {
+    func testResumableReservationSurvivesLostReplyWithoutChangingLocalIdentity() throws {
+        var owner = try OwnerAccount(server:"owner.invalid")
+        let master = owner.masterKey
+        try owner.prepareResumableRegistration()
+        let reservation = owner.registrationReservation
+        try owner.markRegistrationSent()
+        let restored = try JSONDecoder().decode(OwnerAccount.self,from:JSONEncoder().encode(owner))
+        XCTAssertTrue(restored.canRegisterSafely)
+        XCTAssertEqual(restored.registrationReservation,reservation)
+        XCTAssertEqual(restored.masterKey,master)
+        try restored.validate()
+        XCTAssertThrowsError(try owner.prepareResumableRegistration())
+        XCTAssertEqual(owner.registrationReservation,reservation)
+    }
+    func testLegacyUpgradeIsLimitedToEmptyUnlinkedInitialSetup() throws {
+        var owner = try OwnerAccount(server:"owner.invalid")
+        try owner.markRegistrationSent()
+        XCTAssertTrue(owner.canUpgradeEmptyRegistration)
+        let master = owner.masterKey
+        var linked = owner; var settings = OwnerServerSettings()
+        settings.pendingAccount = OwnerAccountLinkIntent(email:"owner@example.test"); linked.serverSettings = settings
+        XCTAssertFalse(linked.canUpgradeEmptyRegistration)
+        XCTAssertThrowsError(try linked.prepareResumableRegistration())
+        var nonempty = owner
+        nonempty.objects = [try OwnerObject(masterKey:master,label:"Existing",kind:"call",phone:"+12025550123")]
+        XCTAssertFalse(nonempty.canUpgradeEmptyRegistration)
+        XCTAssertThrowsError(try nonempty.prepareResumableRegistration())
+        try owner.prepareResumableRegistration()
+        XCTAssertEqual(owner.masterKey,master)
+        XCTAssertEqual(owner.registrationPhase,.prepared)
+    }
     func testAmbiguousRegistrationAndLegacyPendingStateNeverPermitAnotherOwner() throws {
         var owner = try OwnerAccount(server:"owner.invalid")
         let master = owner.masterKey

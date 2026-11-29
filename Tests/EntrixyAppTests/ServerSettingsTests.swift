@@ -13,6 +13,14 @@ private final class ServerAPI: OwnerTransport {
     let credentials = try! OwnerCredentials(deviceID:String(repeating:"a",count:32),deviceSecret:String(repeating:"b",count:64))
     var registrations = 0, logins = 0, links = 0, mutations = 0
     var suite = true
+    var resumable = false
+    var reservations: [OwnerCredentials] = []
+    func supportsResumableRegistration(server: String) async throws -> Bool { resumable }
+    func register(server: String,accessCode: String,accountToken: String?,reservation: OwnerCredentials) async throws -> OwnerCredentials {
+        registrations += 1; reservations.append(reservation)
+        beforeRegister?(); if let registrationError { throw registrationError }
+        return reservation
+    }
     var registrationError: Error?
     var loseLinkReply = false
     var syncError: Error?
@@ -46,6 +54,48 @@ private final class ServerAPI: OwnerTransport {
 }
 
 @MainActor final class ServerSettingsTests: XCTestCase {
+    func testLostResumableReplyThenObjectSaveResumesTheSameReservationAfterRelaunch() async throws {
+        let store = ServerStorage(), api = ServerAPI(); api.resumable = true
+        let app = AppModel(storage:store,ownerAPI:api); defer { app.suspend() }
+        api.registrationError = URLError(.networkConnectionLost)
+        api.beforeRegister = { XCTAssertNotNil(store.state?.owners?.first?.registrationReservation) }
+        let first = await app.ensureOwnerAccess(server:"owner.invalid")
+        XCTAssertFalse(first)
+        let reserved = try XCTUnwrap(store.state?.owners?.first)
+        XCTAssertEqual(reserved.registrationPhase,.sent)
+        let restarted = AppModel(storage:store,ownerAPI:api); defer { restarted.suspend() }
+        api.registrationError = nil
+        let resumed = await restarted.ensureOwnerAccess(server:"owner.invalid")
+        XCTAssertTrue(resumed)
+        XCTAssertEqual(api.registrations,2)
+        XCTAssertEqual(api.reservations.first,api.reservations.last)
+        XCTAssertEqual(restarted.owners.first?.masterKey,reserved.masterKey)
+        XCTAssertEqual(restarted.owners.first?.credentials,reserved.registrationReservation)
+        XCTAssertNil(restarted.owners.first?.registrationReservation)
+        let reused = await restarted.ensureOwnerAccess(server:"owner.invalid")
+        XCTAssertTrue(reused); XCTAssertEqual(api.registrations,2)
+    }
+    func testExistingEmptyLegacySetupCompletesFromObjectSaveWithoutServerSettings() async throws {
+        let api = ServerAPI(); api.resumable = true
+        var owner = try OwnerAccount(server:"owner.invalid"); try owner.markRegistrationSent()
+        let original = SavedState(identity:Data(repeating:72,count:32),guests:[],owners:[owner])
+        let store = ServerStorage(original), app = AppModel(storage:store,ownerAPI:api); defer { app.suspend() }
+        let resumed = await app.ensureOwnerAccess(server:"owner.invalid")
+        XCTAssertTrue(resumed); XCTAssertEqual(api.registrations,1)
+        XCTAssertEqual(app.owners.first?.masterKey,owner.masterKey)
+        XCTAssertEqual(store.state?.identity,original.identity)
+        XCTAssertNotNil(app.owners.first?.credentials)
+    }
+    func testFailedReservationPersistenceCannotTransmitOrReplaceAnIdentity() async throws {
+        let api = ServerAPI(); api.resumable = true
+        var owner = try OwnerAccount(server:"owner.invalid"); try owner.markRegistrationSent()
+        let store = ServerStorage(SavedState(identity:Data(repeating:72,count:32),guests:[],owners:[owner]))
+        let app = AppModel(storage:store,ownerAPI:api); defer { app.suspend() }
+        store.failSave = true
+        let resumed = await app.ensureOwnerAccess(server:"owner.invalid")
+        XCTAssertFalse(resumed); XCTAssertEqual(api.registrations,0)
+        XCTAssertEqual(app.owners.first,owner)
+    }
     private func registered(_ host: String = "owner.invalid",api: ServerAPI) throws -> OwnerAccount {
         var owner = try OwnerAccount(server:host); owner.credentials = api.credentials; owner.registrationPhase = nil; return owner
     }

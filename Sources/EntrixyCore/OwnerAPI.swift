@@ -4,6 +4,8 @@ import FoundationNetworking
 #endif
 
 public protocol OwnerTransport {
+    func supportsResumableRegistration(server: String) async throws -> Bool
+    func register(server: String, accessCode: String, accountToken: String?, reservation: OwnerCredentials) async throws -> OwnerCredentials
     func dataDeletion(server: String, credentials: OwnerCredentials?, receipt: DataDeletionReceipt, accountToken: String?, submit: Bool) async throws -> DataDeletionResult
     func supportsOwnerSuite(server: String) async throws -> Bool
     func accountLogin(server: String, email: String, password: String) async throws -> String
@@ -18,6 +20,10 @@ public protocol OwnerTransport {
 }
 
 public extension OwnerTransport {
+    func supportsResumableRegistration(server: String) async throws -> Bool { false }
+    func register(server: String, accessCode: String, accountToken: String?, reservation: OwnerCredentials) async throws -> OwnerCredentials {
+        throw GuestCrypto.Failure.invalidEnvelope
+    }
     func dataDeletion(server: String, credentials: OwnerCredentials?, receipt: DataDeletionReceipt, accountToken: String?, submit: Bool) async throws -> DataDeletionResult { throw GuestCrypto.Failure.invalidEnvelope }
     func supportsOwnerSuite(server: String) async throws -> Bool { true }
     func accountLogin(server: String, email: String, password: String) async throws -> String { throw GuestCrypto.Failure.invalidEnvelope }
@@ -61,15 +67,38 @@ public final class OwnerAPI: OwnerTransport {
         try await register(server:server,accessCode:accessCode,accountToken:nil)
     }
     public func register(server: String, accessCode: String, accountToken: String?) async throws -> OwnerCredentials {
+        try await registerRequest(server:server,accessCode:accessCode,accountToken:accountToken,reservation:nil)
+    }
+    public func register(server: String, accessCode: String, accountToken: String?, reservation: OwnerCredentials) async throws -> OwnerCredentials {
+        try reservation.validate()
+        return try await registerRequest(server:server,accessCode:accessCode,accountToken:accountToken,reservation:reservation)
+    }
+    private func registerRequest(server: String, accessCode: String, accountToken: String?, reservation: OwnerCredentials?) async throws -> OwnerCredentials {
         guard accessCode.utf8.count <= 8192, (accountToken?.utf8.count ?? 0) <= 32768 else { throw GuestCrypto.Failure.invalidEnvelope }
         var fields = accessCode.isEmpty ? [:] : ["access_code": accessCode]
         if let accountToken { guard !accountToken.isEmpty else { throw GuestCrypto.Failure.invalidEnvelope }; fields["account_token"] = accountToken }
+        if let reservation {
+            fields["registration_id"] = reservation.deviceID
+            fields["registration_secret"] = reservation.deviceSecret
+        }
         let data = try await post(server: server, endpoint: "register_host", body: fields)
         guard let body = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let id = body["device_id"] as? String, let secret = body["device_secret"] as? String else {
             throw Failure(status: 200, code: "invalid_registration")
         }
-        return try OwnerCredentials(deviceID: id, deviceSecret: secret)
+        let credentials = try OwnerCredentials(deviceID:id,deviceSecret:secret)
+        guard reservation == nil || reservation == credentials else { throw Failure(status:200,code:"registration_conflict") }
+        return credentials
+    }
+
+    public func supportsResumableRegistration(server: String) async throws -> Bool {
+        let host = try GuestInvite.normalizeServer(server)
+        guard let url = URL(string:"https://\(host)/api/meta.php") else { throw GuestCrypto.Failure.invalidEnvelope }
+        let (data,response) = try await sessions.session(for:url).data(from:url)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200, data.count <= 4_194_304,
+              let json = try JSONSerialization.jsonObject(with:data) as? [String:Any],
+              let features = json["features"] as? [String:Any] else { return false }
+        return (features["resumable_registration"] as? NSNumber)?.boolValue == true
     }
 
     public func supportsOwnerSuite(server: String) async throws -> Bool {

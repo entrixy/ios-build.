@@ -22,6 +22,21 @@ private final class OwnerStubProtocol: URLProtocol {
 }
 
 final class OwnerAPITests: XCTestCase {
+    func testResumableRegistrationSendsOnlyReservedWireCredentialsAndRejectsAnotherIdentity() async throws {
+        let reservation = try OwnerCredentials(deviceID:String(repeating:"c",count:32),deviceSecret:String(repeating:"d",count:64))
+        OwnerStubProtocol.handler = { request in
+            let fields = try self.body(request)
+            XCTAssertEqual(fields as? [String:String],["registration_id":reservation.deviceID,"registration_secret":reservation.deviceSecret])
+            return (200,try JSONSerialization.data(withJSONObject:["device_id":reservation.deviceID,"device_secret":reservation.deviceSecret]))
+        }
+        let received = try await api().register(server:"owner.invalid",accessCode:"",accountToken:nil,reservation:reservation)
+        XCTAssertEqual(received,reservation)
+        OwnerStubProtocol.handler = { _ in
+            (200,try JSONSerialization.data(withJSONObject:["device_id":self.id,"device_secret":self.secret]))
+        }
+        do { _ = try await api().register(server:"owner.invalid",accessCode:"",accountToken:nil,reservation:reservation); XCTFail("Server substituted another registration") }
+        catch { XCTAssertEqual((error as? OwnerAPI.Failure)?.code,"registration_conflict") }
+    }
     private let id = String(repeating: "a", count: 32)
     private let secret = String(repeating: "b", count: 64)
     override func tearDown() { OwnerStubProtocol.handler = nil; super.tearDown() }

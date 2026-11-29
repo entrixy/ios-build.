@@ -26,7 +26,31 @@ public extension OwnerAccount {
     /// Missing phase on an old pending registration is ambiguous, never proof
     /// that no request was sent. Only a new preparation or definitive rejection
     /// allows another explicit registration attempt with the SAME local master.
-    var canRegisterSafely: Bool { credentials == nil && [.prepared,.rejected].contains(registrationPhase) }
+    var canRegisterSafely: Bool {
+        credentials == nil && ([.prepared,.rejected].contains(registrationPhase)
+            || (registrationPhase == .sent && registrationReservation != nil))
+    }
+    /// Old builds did not retain the server credentials before transmission.
+    /// Only their empty, unlinked initial setup can be upgraded. Preserve the
+    /// installation identity and master key; never replace an existing account.
+    var canUpgradeEmptyRegistration: Bool {
+        credentials == nil && registrationReservation == nil && ownershipLost != true &&
+        serverSettings?.pendingAccount == nil && serverSettings?.accountEmail == nil &&
+        (objects ?? []).isEmpty && (issuedKeys ?? []).isEmpty && (delegatedKeys ?? []).isEmpty &&
+        (androidKeys ?? []).isEmpty && (blePairings ?? []).isEmpty &&
+        (bleArchivedObjects ?? []).isEmpty && (bleMoves ?? []).isEmpty &&
+        (bleRevocations ?? []).isEmpty && (bleRestoreObjectIDs ?? [:]).isEmpty &&
+        (bleRestorePending ?? []).isEmpty && (androidKeyFailures ?? [:]).isEmpty &&
+        (reservedGuestIDs ?? []).isEmpty && (bundleRefreshQueue ?? [:]).isEmpty
+    }
+    mutating func prepareResumableRegistration() throws {
+        guard credentials == nil, registrationReservation == nil,
+              canRegisterSafely || canUpgradeEmptyRegistration else { throw GuestCrypto.Failure.invalidEnvelope }
+        func hex(_ bytes: Data) -> String { bytes.map { String(format:"%02x",$0) }.joined() }
+        registrationReservation = try OwnerCredentials(deviceID:hex(GuestCrypto.randomBytes(count:16)),
+            deviceSecret:hex(GuestCrypto.randomBytes(count:32)))
+        registrationPhase = .prepared
+    }
     mutating func markRegistrationSent() throws {
         guard canRegisterSafely else { throw GuestCrypto.Failure.invalidEnvelope }
         registrationPhase = .sent

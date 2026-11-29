@@ -1,7 +1,8 @@
 import Foundation
 import CoreFoundation
 
-/// One owner per server. Pending registration is durable: a lost reply is never retried.
+/// One owner per server. Resumable registration reuses the durable credentials;
+/// an ambiguous legacy request with existing data is never resubmitted.
 public struct OwnerAccount: Codable, Identifiable, Equatable {
     public let server: String
     public let masterKey: Data
@@ -22,6 +23,7 @@ public struct OwnerAccount: Codable, Identifiable, Equatable {
     public var lastSynced: Date?
     public var bundleRefreshQueue: [String: String]?
     public var registrationPhase: OwnerRegistrationPhase?
+    public var registrationReservation: OwnerCredentials?
     public var serverSettings: OwnerServerSettings?
     public var ownershipLost: Bool?
     public var privacyNetworks: [PrivacyNetwork]?
@@ -47,6 +49,10 @@ public struct OwnerAccount: Codable, Identifiable, Equatable {
         }
         if let hostLabel { guard hostLabel.count <= 40, !hostLabel.contains("\n"), !hostLabel.contains("\r") else { throw GuestCrypto.Failure.invalidEnvelope } }
         try credentials?.validate()
+        try registrationReservation?.validate()
+        if let reservation = registrationReservation, let credentials, reservation != credentials {
+            throw GuestCrypto.Failure.invalidEnvelope
+        }
         let reserved = reservedGuestIDs ?? []
         guard reserved.count <= 65535, Set(reserved).count == reserved.count, reserved.allSatisfy({ (1...65535).contains($0) }) else { throw GuestCrypto.Failure.invalidEnvelope }
         let android = androidKeys ?? []

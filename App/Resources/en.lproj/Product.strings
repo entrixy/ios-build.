@@ -1471,3 +1471,5 @@
 "ios_deletion_error" = "Could not obtain server confirmation. Your request is kept on this phone; check its status.";
 "ios_deletion_not_found" = "The server did not find this request. You can confirm and send it using the same request ID.";
 "ios_deletion_no_servers" = "No owner registrations. Remove received keys in Settings → Keys.";
+
+"ios_server_registration_retry" = "Could not connect to the server. Check your internet connection and tap Save again. The connection details are saved on this iPhone.";

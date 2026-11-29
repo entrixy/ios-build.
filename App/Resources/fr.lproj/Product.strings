@@ -1471,3 +1471,5 @@
 "ios_deletion_error" = "Impossible d’obtenir la confirmation du serveur. La demande reste sur ce téléphone ; vérifiez son état.";
 "ios_deletion_not_found" = "Le serveur n’a pas trouvé cette demande. Vous pouvez la confirmer et l’envoyer avec le même identifiant.";
 "ios_deletion_no_servers" = "Aucun appareil propriétaire enregistré. Supprimez les clés reçues dans Réglages → Clés.";
+
+"ios_server_registration_retry" = "Connexion au serveur impossible. Vérifiez votre connexion Internet et touchez à nouveau Enregistrer. Les données de connexion sont conservées sur cet iPhone.";

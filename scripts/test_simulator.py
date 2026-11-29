@@ -112,6 +112,11 @@ def main():
     result = Path('.local-checks/TestResults/combined-review.xcresult')
     tests_succeeded = False
     try:
+        if args.complete_suite or any('testContactPicker' in name for name in args.test):
+            # Only the disposable job-owned simulator receives these fixtures.
+            # Production contact selection requires no address-book permission.
+            subprocess.run(['xcrun','simctl','install',device,'.local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app'],check=True,timeout=60)
+            subprocess.run(['xcrun','simctl','privacy',device,'grant','contacts','com.entrixy.ios'],check=True,timeout=30)
         command = ['xcodebuild', '-destination', 'id=' + device,
             '-parallel-testing-enabled', 'NO', 'test-without-building' if args.use_built_tests else 'test']
         if args.review_captures or args.complete_suite or args.checkpoint_assertions:

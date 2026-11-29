@@ -51,13 +51,16 @@ jobs:
             -clonedSourcePackagesDirPath .local-checks/SourcePackages \
             -derivedDataPath .local-checks/DerivedData \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | tee .local-checks/ci/debug-build.log
-      - name: Diagnose the blocking deletion flow before the complete application checks
+      - name: Check real registration recovery and system contact selection before packaging
         id: corrected_scenarios
         if: ${{ always() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' }}
         run: |
-          python3 scripts/test_simulator.py --use-built-tests --only-ui \
+          python3 scripts/test_simulator.py --use-built-tests \
             --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device \
-            --test EntrixyUITests/NavigationUITests/testServerDeletionRequiresConfirmationAndReportsPendingWithoutClaimingErasure \
+            --test EntrixyAppTests/LiveOwnerRegistrationTests/testRealServerResumesTheSameRegistrationAndCreatesThenDeletesATestObject \
+            --test EntrixyAppTests/ServerSettingsTests \
+            --test EntrixyAppTests/ObjectContactPickerTests \
+            --test EntrixyUITests/NavigationUITests/testContactPickerPopulatesSingleAndChosenMultipleNumberWithoutClosingTheObjectForm \
             2>&1 | tee .local-checks/ci/corrected-scenarios.log
       - name: Compile normal Store Release and verify fixture and privacy isolation
         id: release_build

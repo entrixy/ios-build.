@@ -1125,13 +1125,26 @@ final class AppModel: ObservableObject {
         var markedThisAttempt = false
         do {
             if !suiteChecked, !(try await ownerAPI.supportsOwnerSuite(server:host)) { errorMessage = ProductText.string("server_suite_mismatch"); return false }
+            if let index = owners.firstIndex(where:{ $0.server == host }), owners[index].registrationReservation == nil,
+               owners[index].credentials == nil,
+               owners[index].canRegisterSafely || owners[index].canUpgradeEmptyRegistration,
+               try await ownerAPI.supportsResumableRegistration(server:host) {
+                guard canManageGuestAccess else { return false }
+                var prepared = owners
+                try prepared[index].prepareResumableRegistration()
+                try saveOwners(prepared)
+            }
             guard canManageGuestAccess, let index = owners.firstIndex(where:{ $0.server == host }), owners[index].canRegisterSafely else { return false }
             var updated = owners
             try updated[index].markRegistrationSent()
             if updated[index].serverSettings?.pendingAccount != nil { updated[index].serverSettings?.pendingAccount?.sent = true }
             try saveOwners(updated)
             markedThisAttempt = true
-            let credentials = try await ownerAPI.register(server:host,accessCode:accessCode,accountToken:accountToken)
+            let credentials: OwnerCredentials
+            if let reservation = updated[index].registrationReservation {
+                credentials = try await ownerAPI.register(server:host,accessCode:accessCode,accountToken:accountToken,reservation:reservation)
+                guard credentials == reservation else { throw GuestCrypto.Failure.invalidEnvelope }
+            } else { credentials = try await ownerAPI.register(server:host,accessCode:accessCode,accountToken:accountToken) }
             unsavedOwnerCredentials[host] = credentials
             try persistOwnerCredentials(host)
             await syncOwner(host)
@@ -1158,6 +1171,8 @@ final class AppModel: ObservableObject {
             }
             if unsavedOwnerCredentials[host] != nil {
                 ownerMessages[host] = "Ответ получен, но сохранить доступ не удалось. Нажмите «Сохранить доступ», не закрывая приложение."
+            } else if owners.first(where:{ $0.server == host })?.registrationReservation != nil {
+                ownerMessages[host] = ProductText.string("ios_server_registration_retry")
             } else if owners.first(where:{ $0.server == host })?.canRegisterSafely == true {
                 ownerMessages[host] = ProductText.string("ios_server_save_failed")
             } else { ownerMessages[host] = ProductText.string("ios_server_registration_uncertain") }
@@ -1172,6 +1187,7 @@ final class AppModel: ObservableObject {
         var updated = owners
         updated[index].credentials = credentials
         updated[index].registrationPhase = nil
+        updated[index].registrationReservation = nil
         let previous = selectedOwnerServer; selectedOwnerServer = host
         do { try saveOwners(updated) } catch { selectedOwnerServer = previous; throw error }
         unsavedOwnerCredentials.removeValue(forKey: host)
@@ -1179,6 +1195,24 @@ final class AppModel: ObservableObject {
     }
 
     func canSaveOwnerAccess(_ host: String) -> Bool { unsavedOwnerCredentials[host] != nil }
+
+    /// A Save in the object form also completes initial server setup. It never
+    /// requires a trip to server/account settings or retries an object command.
+    func ensureOwnerAccess(server: String) async -> Bool {
+        guard canManageGuestAccess, !ownerBusy, !busy else { return false }
+        guard let owner = owners.first(where:{ $0.server == server }) else {
+            return await addOwner(server:server,accessCode:"")
+        }
+        if owner.credentials != nil { return ownerAccessIsUsable(server) }
+        if canSaveOwnerAccess(server) {
+            await retrySavingOwnerAccess(server)
+            return owners.first(where:{ $0.server == server })?.credentials != nil
+        }
+        ownerBusy = true; defer { ownerBusy = false }
+        let result = await registerReservedOwner(server,accessCode:owner.serverSettings?.accessCode ?? "",accountToken:nil,suiteChecked:false)
+        if !result && errorMessage == nil { errorMessage = ProductText.string("ios_server_registration_uncertain") }
+        return result
+    }
 
     func retrySavingOwnerAccess(_ host: String) async {
         guard storageReady, !ownerBusy else { return }
@@ -3329,7 +3363,8 @@ extension AppModel {
         let mail = email.trimmingCharacters(in:.whitespacesAndNewlines)
         guard mail.isEmpty == password.isEmpty else { errorMessage = ProductText.string("server_account_failed"); return false }
         if owners.contains(where:{ $0.server == host && $0.ownershipLost == true }) { errorMessage = ProductText.string("ios_server_ownership_lost"); return false }
-        if let owner = owners.first(where:{ $0.server == host && $0.registrationPending }), !owner.canRegisterSafely {
+        if let owner = owners.first(where:{ $0.server == host && $0.registrationPending }),
+           !owner.canRegisterSafely && !owner.canUpgradeEmptyRegistration {
             errorMessage = ownerMessages[host] ?? ProductText.string("ios_server_registration_uncertain"); return false
         }
         ownerBusy = true; defer { ownerBusy = false }
