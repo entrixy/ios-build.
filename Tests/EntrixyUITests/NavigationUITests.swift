@@ -497,8 +497,11 @@ final class NavigationUITests: XCTestCase {
         // Both diagnostic rounds and the full suite create their own synthetic
         // backup. Confirm replacement if the provider keeps the default name.
         let replace = systemButton(["Replace","Заменить"])
-        if replace.waitForExistence(timeout:3) && replace.isHittable { replace.tap() }
-        guard app.staticTexts["Копия сохранена"].waitForExistence(timeout:30) else { XCTFail("Files save was not acknowledged"); return }
+        let saved = app.staticTexts["Копия сохранена"], deadline = Date().addingTimeInterval(30)
+        let ready = XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in saved.exists || replace.exists },object:nil)
+        guard XCTWaiter.wait(for:[ready],timeout:30) == .completed else { XCTFail("Save or replacement confirmation did not appear"); return }
+        if replace.exists && replace.isHittable { replace.tap() }
+        guard saved.waitForExistence(timeout:max(0,deadline.timeIntervalSinceNow)) else { XCTFail("Files save was not acknowledged"); return }
         app.buttons["ОК"].tap()
         let restore = app.buttons["Восстановить"]
         bringFullyIntoView(restore,in:app); XCTAssertTrue(restore.isHittable); restore.tap()

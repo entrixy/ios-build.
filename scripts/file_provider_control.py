@@ -207,9 +207,12 @@ final class FileProviderControlTests: XCTestCase {
         guard save.waitForExistence(timeout:15) else { XCTFail("The selected local folder has no confirmation button"); return }
         XCTAssertTrue(save.isEnabled); XCTAssertTrue(save.isHittable); save.tap()
         let replace = button(["Replace","Заменить"])
-        if replace.waitForExistence(timeout:3) && replace.isHittable { replace.tap() }
         let saved = app.staticTexts.matching(NSPredicate(format:"identifier == 'status' AND label == 'Saved'")).firstMatch
-        XCTAssertTrue(saved.waitForExistence(timeout:30),"Independent UIKit export was not acknowledged")
+        let deadline = Date().addingTimeInterval(30)
+        let ready = XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in saved.exists || replace.exists },object:nil)
+        guard XCTWaiter.wait(for:[ready],timeout:30) == .completed else { XCTFail("Save or replacement confirmation did not appear"); return }
+        if replace.exists && replace.isHittable { replace.tap() }
+        XCTAssertTrue(saved.waitForExistence(timeout:max(0,deadline.timeIntervalSinceNow)),"Independent UIKit export was not acknowledged")
         app.buttons["import"].tap()
         let browse = button(["Browse","Обзор"])
         XCTAssertTrue(browse.waitForExistence(timeout:15)); browse.tap()
