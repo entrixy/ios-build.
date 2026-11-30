@@ -11,7 +11,7 @@ concurrency:
 jobs:
   compile:
     runs-on: macos-15-intel
-    timeout-minutes: 180
+    timeout-minutes: 240
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       ENTRIXY_TEST_PROJECT: EntrixyPersonal.xcodeproj
@@ -72,9 +72,12 @@ jobs:
           if not list(output.rglob('*.png')):
               raise RuntimeError('Missing native layout regression screenshot')
           PYCODE
+      - name: Release completed test simulator before Release compilation
+        if: ${{ always() && steps.application_tests.outcome == 'success' }}
+        run: python3 scripts/prepare_review_simulator.py --cleanup
       - name: Compile normal Store Release and verify fixture and privacy isolation
         id: release_build
-        timeout-minutes: 30
+        timeout-minutes: 60
         if: ${{ success() && steps.debug_build.outcome == 'success' && steps.application_tests.outcome == 'success' }}
         run: |
           xcodebuild -project Entrixy.xcodeproj -scheme Entrixy \
