@@ -1,3 +1,15 @@
+Apple0d237ce/run46364845329 прошёл357Core/SDK/подготовку симулятора и остановился
+на обоих focusedFiles до Save:189.812s и167.208s,2/2FAIL. Actual error line484:
+чтение navigationBars.staticTexts.allElementsBoundByIndex.map(label) ломается
+из-за UILabel modern/legacy AX type mismatch. Оба кадра/дерево сохранены; один
+кадр просмотрен, provider root точноимеетидентификатор
+DOC.browsingRoot Source: com.apple.FileProvider.LocalStorage, Title: На iPhone.
+Локальный driver теперь читает название из стабильного root identifier через
+any-element query; обход массива UILabel/StaticText устранён. Сценарии/пароли/
+проверки/гейты не изменены. Повторный запуск ещё НЕ выполнен и НЕ разрешён этим
+описанием. Пользователь обеспокоен неограниченными повторами; предложено обсудить
+результат текущего запуска перед следующей сборкой. Выбор пока не получен.
+
 Apple800ac9b/run46360646839 завершён отказом focusedFiles до полного набора.
 SDK/Core/симулятор прошли. ActualPNG/AX просмотрены: системное окно выбора папки
 «На iPhone», Save доступна, filename TextField отсутствует. Требование поля было

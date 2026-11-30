@@ -481,7 +481,16 @@ final class NavigationUITests: XCTestCase {
             if !save.isEnabled && downloads.exists && downloads.isHittable { downloads.tap() }
         }
         guard save.isEnabled && save.isHittable else { XCTFail("No writable local Files destination"); return }
-        let savedFolder = app.navigationBars.staticTexts.allElementsBoundByIndex.map(\.label).last ?? ""
+        // The iOS document provider's large title reports different legacy
+        // and modern AX types. Resolve its stable root as any element rather
+        // than enumerating UILabel-backed navigation-bar StaticTexts.
+        let providerRoot = app.descendants(matching:.any).matching(NSPredicate(format:"identifier BEGINSWITH %@","DOC.browsingRoot Source: ")).firstMatch
+        guard providerRoot.waitForExistence(timeout:10) else { XCTFail("Files provider root is missing"); return }
+        let providerID = providerRoot.identifier
+        guard let title = providerID.range(of:", Title: "), !providerID[title.upperBound...].isEmpty else {
+            XCTFail("Files provider destination title is missing"); return
+        }
+        let savedFolder = String(providerID[title.upperBound...])
         let destination = XCTAttachment(string:"Files export folder: " + savedFolder + "\nDefault backup name: " + filename + "\n" + String(app.debugDescription.prefix(120_000)))
         destination.name = "backup-files-destination"; destination.lifetime = .keepAlways; add(destination)
         XCTAssertTrue(waitForStable(save,in:app)); save.tap()
