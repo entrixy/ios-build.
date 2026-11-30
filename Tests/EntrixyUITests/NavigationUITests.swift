@@ -456,13 +456,13 @@ final class NavigationUITests: XCTestCase {
         bringFullyIntoView(create,in:app); XCTAssertTrue(create.isHittable); create.tap()
         let password = app.secureTextFields["Пароль копии"]
         guard password.waitForExistence(timeout:10) else { XCTFail("Missing backup password form"); return }
-        let secret = "native-files-review-only"
+        let secret = "files-" + String(UUID().uuidString.prefix(12))
         password.tap(); password.typeText(secret + "\n")
         let repeated = app.secureTextFields["Повторите пароль"]
         XCTAssertTrue(waitForStable(repeated,in:app)); repeated.tap(); repeated.typeText(secret + "\n")
         let export = app.buttons["backup-save-file"]
         XCTAssertTrue(waitForStable(export,in:app)); XCTAssertTrue(export.isEnabled)
-        let filename = "Entrixy-check-" + UUID().uuidString
+        let filename = "Entrixy-" + Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))
         export.tap()
         func systemButton(_ labels:[String]) -> XCUIElement {
             app.buttons.matching(NSPredicate(format:"label IN %@",labels)).firstMatch
@@ -481,19 +481,14 @@ final class NavigationUITests: XCTestCase {
             if !save.isEnabled && downloads.exists && downloads.isHittable { downloads.tap() }
         }
         guard save.isEnabled && save.isHittable else { XCTFail("No writable local Files destination"); return }
-        let nameField = app.textFields.firstMatch
-        guard nameField.waitForExistence(timeout:10), nameField.isHittable else { XCTFail("Files export filename field is missing"); return }
-        nameField.tap(); nameField.press(forDuration:1.2)
-        let selectAll = app.descendants(matching:.any).matching(NSPredicate(format:"label IN %@",["Выбрать все","Выбрать всё","Select All"])).firstMatch
-        guard selectAll.waitForExistence(timeout:10), selectAll.isHittable else { XCTFail("Files filename Select All menu did not appear"); return }
-        selectAll.tap(); nameField.typeText(filename)
-        guard let enteredName = nameField.value as? String, enteredName == filename || enteredName == filename + ".eib" else {
-            XCTFail("Files export did not accept the unique filename"); return
-        }
         let savedFolder = app.navigationBars.staticTexts.allElementsBoundByIndex.map(\.label).last ?? ""
-        let destination = XCTAttachment(string:"Files export folder: " + savedFolder + "\nUnique backup name: " + filename + "\n" + String(app.debugDescription.prefix(120_000)))
+        let destination = XCTAttachment(string:"Files export folder: " + savedFolder + "\nDefault backup name: " + filename + "\n" + String(app.debugDescription.prefix(120_000)))
         destination.name = "backup-files-destination"; destination.lifetime = .keepAlways; add(destination)
         XCTAssertTrue(waitForStable(save,in:app)); save.tap()
+        // Both diagnostic rounds and the full suite create their own synthetic
+        // backup. Confirm replacement if the provider keeps the default name.
+        let replace = systemButton(["Replace","Заменить"])
+        if replace.waitForExistence(timeout:3) && replace.isHittable { replace.tap() }
         guard app.staticTexts["Копия сохранена"].waitForExistence(timeout:30) else { XCTFail("Files save was not acknowledged"); return }
         app.buttons["ОК"].tap()
         let restore = app.buttons["Восстановить"]
@@ -510,8 +505,9 @@ final class NavigationUITests: XCTestCase {
             (fileCell.exists && fileCell.isHittable) || (fileText.exists && fileText.isHittable)
         }
         if !fileIsVisible() {
-            let localCell = app.cells.matching(NSPredicate(format:"label CONTAINS %@","iPhone")).firstMatch
-            let localButton = app.buttons.matching(NSPredicate(format:"label CONTAINS %@","iPhone")).firstMatch
+            let localName = NSPredicate(format:"(label BEGINSWITH %@ OR label BEGINSWITH %@) AND label CONTAINS %@","На","On My","iPhone")
+            let localCell = app.cells.matching(localName).firstMatch
+            let localButton = app.buttons.matching(localName).firstMatch
             if localCell.exists && localCell.isHittable { localCell.tap() }
             else if localButton.exists && localButton.isHittable { localButton.tap() }
         }
@@ -521,12 +517,20 @@ final class NavigationUITests: XCTestCase {
             if folder.exists && folder.isHittable { folder.tap() }
             else if folderButton.exists && folderButton.isHittable { folderButton.tap() }
         }
-        if !fileIsVisible() {
+        if !fileIsVisible() && !savedFolder.contains("iPhone") {
             let downloads = app.cells.matching(NSPredicate(format:"label BEGINSWITH %@ OR label BEGINSWITH %@","Downloads","Загрузки")).firstMatch
             if downloads.exists && downloads.isHittable { downloads.tap() }
         }
-        if fileCell.waitForExistence(timeout:20) && fileCell.isHittable { fileCell.tap() }
-        else if fileText.waitForExistence(timeout:10) && fileText.isHittable { fileText.tap() }
+        func latestNamedFile(_ query:XCUIElementQuery) -> XCUIElement? {
+            query.matching(matchingName).allElementsBoundByIndex.filter { $0.isHittable }.max {
+                $0.label.localizedStandardCompare($1.label) == .orderedAscending
+            }
+        }
+        // Providers may append a copy number instead of offering Replace.
+        // The unique password below must decrypt this round's file, never an
+        // older file from the preceding diagnostic round.
+        if fileCell.waitForExistence(timeout:20), let file = latestNamedFile(app.cells) { file.tap() }
+        else if fileText.waitForExistence(timeout:10), let file = latestNamedFile(app.staticTexts) { file.tap() }
         else { XCTFail("The newly exported backup is missing from the real Files picker"); return }
         if !password.waitForExistence(timeout:5) {
             let open = systemButton(["Open","Открыть"])
