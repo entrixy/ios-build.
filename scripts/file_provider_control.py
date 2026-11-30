@@ -189,7 +189,7 @@ final class FileProviderControlTests: XCTestCase {
             app.buttons.matching(NSPredicate(format:"label IN %@",labels)).firstMatch
         }
         func localFolder() {
-            let labels = ["On My iPhone","На iPhone","На моем iPhone","На моём iPhone"]
+            let labels = ["On My iPhone","На iPhone","На\u{00a0}iPhone","На моем iPhone","На моём iPhone"]
             let cell = app.cells.matching(NSPredicate(format:"label IN %@",labels)).firstMatch
             let control = button(labels)
             if cell.exists && cell.isHittable { cell.tap() }
@@ -204,6 +204,7 @@ final class FileProviderControlTests: XCTestCase {
         }
         let before = XCTAttachment(string:app.debugDescription)
         before.name = "control-export-destination"; before.lifetime = .keepAlways; add(before)
+        guard save.waitForExistence(timeout:15) else { XCTFail("The selected local folder has no confirmation button"); return }
         XCTAssertTrue(save.isEnabled); XCTAssertTrue(save.isHittable); save.tap()
         let replace = button(["Replace","Заменить"])
         if replace.waitForExistence(timeout:3) && replace.isHittable { replace.tap() }
