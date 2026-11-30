@@ -31,30 +31,45 @@ private struct PresentationOwnerAPI: OwnerTransport {
         XCTAssertTrue(flow.exporting); XCTAssertNotNil(manager.exportData)
         let firstID = flow.exportSessionID
         let firstBytes = try XCTUnwrap(flow.exportDocument?.bytes)
+        let firstFile = try XCTUnwrap(flow.exportFileURL)
+        XCTAssertEqual(try Data(contentsOf:firstFile),firstBytes)
+        flow.password = "duplicate-password"; flow.repeated = flow.password
+        await flow.prepareExport(send:false)
+        XCTAssertEqual(flow.exportFileURL,firstFile)
+        XCTAssertEqual(try Data(contentsOf:firstFile),firstBytes)
+        flow.password = ""; flow.repeated = ""
         flow.removeSharedFile() // A dismissal without an active share must not clear a Files export.
         XCTAssertEqual(manager.exportData,firstBytes)
         XCTAssertEqual(flow.exportDocument?.bytes,firstBytes)
         XCTAssertTrue(flow.password.isEmpty); XCTAssertTrue(flow.repeated.isEmpty)
         // SwiftUI clears isPresented before invoking its completion callback.
         flow.exporting = false; flow.cancel()
+        XCTAssertEqual(try Data(contentsOf:firstFile),firstBytes)
         XCTAssertEqual(flow.exportDocument?.bytes,firstBytes)
         flow.didExport(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)),sessionID:firstID)
         XCTAssertEqual(UserDefaults.standard.double(forKey:"entrixy.backup.at"),date)
         XCTAssertNil(manager.exportData); XCTAssertNil(flow.exportDocument)
+        XCTAssertNil(flow.exportFileURL); XCTAssertFalse(FileManager.default.fileExists(atPath:firstFile.path))
         XCTAssertEqual(storage.state?.identity,original); XCTAssertEqual(storage.writes,before)
         flow.beginExport(); flow.password = "second-password"; flow.repeated = "second-password"
         await flow.prepareExport(send:false)
         let secondID = flow.exportSessionID
         XCTAssertNotEqual(firstID,secondID)
         let secondBytes = try XCTUnwrap(flow.exportDocument?.bytes)
+        let secondFile = try XCTUnwrap(flow.exportFileURL)
+        XCTAssertNotEqual(firstFile,secondFile)
+        XCTAssertEqual(firstFile.lastPathComponent,secondFile.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf:secondFile),secondBytes)
         XCTAssertNotEqual(firstBytes,secondBytes)
         XCTAssertNoThrow(try BackupEnvelope.open(secondBytes,password:"second-password"))
         XCTAssertThrowsError(try BackupEnvelope.open(secondBytes,password:"example-password"))
         flow.didExport(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)),sessionID:firstID)
         XCTAssertEqual(flow.exportDocument?.bytes,secondBytes)
+        XCTAssertEqual(try Data(contentsOf:secondFile),secondBytes)
         flow.exporting = false
         flow.didExport(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)),sessionID:secondID)
         XCTAssertNil(flow.exportDocument); XCTAssertNil(manager.exportData)
+        XCTAssertNil(flow.exportFileURL); XCTAssertFalse(FileManager.default.fileExists(atPath:secondFile.path))
         XCTAssertEqual(UserDefaults.standard.double(forKey:"entrixy.backup.at"),date)
         XCTAssertEqual(storage.state?.identity,original); XCTAssertEqual(storage.writes,before)
     }

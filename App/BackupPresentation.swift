@@ -17,6 +17,8 @@ struct BackupShareFile: Identifiable {
     @Published var importing = false
     @Published var exporting = false
     @Published private(set) var exportDocument: EncryptedBackupDocument?
+    @Published private(set) var exportFileURL: URL?
+    private var exportDirectory: URL?
     @Published private(set) var exportSessionID = UUID()
     private var exportPending = false
     @Published var sharing: BackupShareFile?
@@ -31,7 +33,12 @@ struct BackupShareFile: Identifiable {
     init(app: AppModel, manager: BackupManager) { self.app = app; self.manager = manager }
     private func updateVisibility() { app.backupPromptPending = prompt != nil || working }
     private func resetExportContext() {
+        clearExportFile()
         exportSessionID = UUID(); exportDocument = nil; exportPending = false
+    }
+    private func clearExportFile() {
+        if let directory = exportDirectory { try? FileManager.default.removeItem(at:directory) }
+        exportDirectory = nil; exportFileURL = nil
     }
     private func traceExport(_ event:String) {
         #if DEBUG && targetEnvironment(simulator)
@@ -42,23 +49,23 @@ struct BackupShareFile: Identifiable {
         #endif
     }
     func beginExport() {
-        guard !working, !exporting, sharing == nil, app.canManageGuestAccess else { return }
+        guard !working, !exportPending, !exporting, sharing == nil, app.canManageGuestAccess else { return }
         resetExportContext()
         password = ""; repeated = ""; feedback = nil; manager.clearPreview(); manager.clearExport(); prompt = .export
         traceExport("new context " + exportSessionID.uuidString)
     }
     func beginImport() {
-        guard !working, !exporting, sharing == nil, app.canManageGuestAccess else { return }
+        guard !working, !exportPending, !exporting, sharing == nil, app.canManageGuestAccess else { return }
         resetExportContext(); feedback = nil; manager.clearPreview(); importing = true
     }
     func cancel() {
         operation = UUID(); password = ""; repeated = ""; imported = nil; prompt = nil
         manager.clearPreview()
-        if !working && !exportPending && !exporting && sharing == nil { exportDocument = nil; manager.clearExport() }
+        if !working && !exportPending && !exporting && sharing == nil { clearExportFile(); exportDocument = nil; manager.clearExport() }
         traceExport("cancel; pending=\(exportPending), visible=\(exporting)")
     }
     func prepareExport(send: Bool) async {
-        guard !working, password.count >= 8, password == repeated, app.canManageGuestAccess else { return }
+        guard !working, !exportPending, !exporting, sharing == nil, password.count >= 8, password == repeated, app.canManageGuestAccess else { return }
         let token = operation, secret = password
         working = true; progress = "backup_create"; feedback = nil
         defer { working = false; password = ""; repeated = "" }
@@ -73,6 +80,14 @@ struct BackupShareFile: Identifiable {
                 sharedURL = url
                 sharing = BackupShareFile(url:url)
             } else {
+                let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Entrixy-export-" + UUID().uuidString,isDirectory:true)
+                try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:false)
+                exportDirectory = directory
+                let filename = "Entrixy-" + Date().formatted(.iso8601.year().month().day().dateSeparator(.dash)) + ".eib"
+                let url = directory.appendingPathComponent(filename)
+                do { try data.write(to:url,options:.atomic) }
+                catch { clearExportFile(); throw error }
+                exportFileURL = url
                 exportDocument = EncryptedBackupDocument(bytes:data)
                 exportPending = true; exporting = true
                 traceExport("prepared bytes=\(data.count), session=" + exportSessionID.uuidString)
@@ -132,7 +147,8 @@ struct BackupShareFile: Identifiable {
             traceExport("ignored stale completion"); return
         }
         exportPending = false
-        defer { exportDocument = nil; manager.clearExport() }
+        exporting = false
+        defer { clearExportFile(); exportDocument = nil; manager.clearExport() }
         traceExport("completed session " + exportSessionID.uuidString)
         switch result {
         case .success: markDone(); feedback = ProductText.string("backup_done"); prompt = .result
@@ -189,7 +205,13 @@ struct BackupFlowHost: View {
                 Task { await flow.acceptFile(result) }
             }
         }
-        .fileExporter(isPresented:$flow.exporting,document:flow.exportDocument,contentType:.entrixyIOSBackup,defaultFilename:"Entrixy-\(Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))).eib",onCompletion:{ [sessionID = flow.exportSessionID] result in flow.didExport(result,sessionID:sessionID) })
+        .sheet(isPresented:$flow.exporting) {
+            if let url = flow.exportFileURL {
+                BackupExportPicker(url:url) { [sessionID = flow.exportSessionID] result in
+                    flow.didExport(result,sessionID:sessionID)
+                }.interactiveDismissDisabled()
+            }
+        }
         .sheet(item:$flow.sharing,onDismiss:flow.removeSharedFile) { item in BackupShareSheet(url:item.url,completion:flow.didShare) }
         .id(flow.exportSessionID)
     }
@@ -290,6 +312,21 @@ struct BackupImportPicker: UIViewControllerRepresentable {
             finish(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)))
         }
     }
+}
+
+/// Give UIKit a complete, immutable local file. The source remains alive until
+/// its delegate acknowledges the actual provider copy or reports cancellation.
+struct BackupExportPicker: UIViewControllerRepresentable {
+    let url:URL
+    let completion: @MainActor (Result<URL,Error>) -> Void
+    func makeCoordinator() -> BackupImportPicker.Coordinator { .init(completion:completion) }
+    func makeUIViewController(context:Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forExporting:[url],asCopy:true)
+        picker.shouldShowFileExtensions = true
+        picker.delegate = context.coordinator
+        return picker
+    }
+    func updateUIViewController(_ controller:UIDocumentPickerViewController,context:Context) {}
 }
 
 private struct BackupShareSheet: UIViewControllerRepresentable {

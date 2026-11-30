@@ -1,3 +1,23 @@
+Apple2e32b76/run46386865670/job141739286472 TERMINAL FAILURE.
+357Core/SDK/preflight PASS; focused4hosted executions PASS. Files1st PASS182.488s;
+2nd FAIL133.337s line501 after Save+Replace, unchanged30s missing acknowledgement.
+Actual safe app trace proves import sandbox copy=true in first round, and separate
+AUT pids49019/53964 for the two rounds. Second records prepared1045bytes, no
+completion. Thus import-copy did NOT resolve replacement hang. Screenshot viewed:
+provider empty/spinner/no remaining alert. No unique OS cause established.
+Artifact15365645553,19698282B,outerSHA
+c080414e40107b2e35c36311d2a8e7f96d555decb12221ec8ff03f9292905ba1
+verified/extracted74files native.local-checks/2e32-files-evidence. Full/Release/IPA skipped.
+Next source exports an already-written atomic EIB through UIKit document picker
+forExporting:[url],asCopy:true, replacing SwiftUI fileExporter/FileDocument provider
+bridge. Same default filename, real Replace, 2roundtrips and30s assertion unchanged.
+Owned unique temp directory retained through binding reset/cancel until matching
+delegate result, removed afterward; stale callback cannot remove another source.
+Active pending export blocks repeated preparation/new operations. No user source
+files deleted. Native Cancel remains; swipe dismissal disabled during export.
+Existing hosted case adds real temp-file content/lifetime/removal/duplicate checks.
+Apple UIKit behavior remains UNVERIFIED until same real Files scenario passes.
+
 Apple8c95308/run46377905293 TERMINAL FAILURE:357Core/SDK/симулятор PASS.
 Focused BackupPresentationTests:4/4 executions PASS (2methods twice).
 Files first round PASS268.783s; second FAIL314.169s after Save+Replace:
