@@ -1,0 +1,63 @@
+name: Independent UIKit File Provider control
+"on":
+  push:
+    branches: [ci/provider-control]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: provider-control-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  control:
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        extension: [txt, eib]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Record actual toolchain and prepare an owned simulator
+        run: |
+          mkdir -p .local-checks/ci
+          xcodebuild -version | tee .local-checks/ci/toolchain.log
+          uname -m | tee -a .local-checks/ci/toolchain.log
+          python3 scripts/prepare_review_simulator.py 2>&1 | tee .local-checks/ci/simulator-prepare.log
+      - name: Generate independent UIKit control project
+        run: |
+          brew install xcodegen
+          python3 scripts/file_provider_control.py prepare
+          xcodegen generate --spec .local-checks/provider-control/project.json --project .local-checks/provider-control
+      - name: Compile only the independent UIKit application and its UI test
+        timeout-minutes: 10
+        run: |
+          xcodebuild -project .local-checks/provider-control/FileProviderControl.xcodeproj -scheme FileProviderControl \
+            -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath .local-checks/ProviderControlDerivedData \
+            ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
+            build-for-testing 2>&1 | tee .local-checks/ci/control-build.log
+      - name: Exercise two real Files round trips including replacement
+        run: python3 scripts/file_provider_control.py test --extension ${{ matrix.extension }} 2>&1 | tee .local-checks/ci/control-tests.log
+      - name: Release only this job's simulator
+        if: always()
+        run: python3 scripts/prepare_review_simulator.py --cleanup
+      - name: Retain control evidence including negative results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: provider-control-${{ matrix.extension }}
+          path: |
+            .local-checks/ci/*.log
+            .local-checks/ci/*.json
+            .local-checks/ci/backup-files-diagnostics/
+            .local-checks/ci/provider-control-attachments/
+            .local-checks/provider-control/*.swift
+            .local-checks/provider-control/project.json
+          if-no-files-found: error
+          retention-days: 7

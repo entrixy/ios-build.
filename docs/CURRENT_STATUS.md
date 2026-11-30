@@ -1,3 +1,24 @@
+Apple012709e/run46426881122/job141876009573 TERMINAL FAILURE on actualARM64.
+prepared-device.json provesarm64/iOS26.2;357Core/SDK/preflightPASS.4hosted executions
+PASS. Files1stPASS79.575s;2ndFAIL78.931s unchangedline501 Saveacknowledgement30s.
+Actualsystemlog ALSO EEXIST→FPTrashOperation733E18D3→oldEIBmovehintto.Trash,
+no finish record. SamefailureacrossIntel/ARM; hostchange doesNOTfixit. Donot
+claimOSrootunique ordeadlock fromidledaemon samples/absenceoflogalone.
+Artifact15384176696,17482335B,outerSHA
+369c2c20430ae882787b44a104e85bb6aa045a862f182cab631dcea2b422edcd
+verified/extracted78files native.local-checks/012709-arm-files-evidence.
+Next independent UIKit control, NOT substitute for Entrixy acceptance: generated
+small app has NO Entrixy/Core/storage/SwiftUI code; directly presents UIKit
+UIDocumentPicker export/import, retains all sourcefiles, checks fresh randombytes.
+Two separate clean job/simulators TXT and EIB (sameUTI declarationsforEIB), each
+2actualroundtrips+Replace with SAME30s callback assertion. This distinguishes
+app/presentation/UTI dependencies before another productguess. Logs/samples/
+actualfailure screenshots retained; no IPA/userinstallation/data involved.
+Localgenerator actuallyran, JSON/matrix validated, bothSwift sources parsePASS
+(NOTAppleSDK). Existing48Python PASS. ActualcontrolSDK/UI resultpending.
+Originalfullgoal/264hosted/41UI/Release/finalIPA unchanged andstillmandatory.
+Delivered2ce52candidateunchanged; no newEntrixyappfixoracceptedreleaseclaimed.
+
 Applef7a7e3b/run46416149673/job141839230815 TERMINAL FAILURE.
 357Core/healthySim/Debug+alltestproducts SDK PASS.4hosted lifecycle executions PASS.
 Files first complete round PASS522.818s; second FAIL394.853s at unchangedline501
