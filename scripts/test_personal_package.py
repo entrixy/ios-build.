@@ -14,6 +14,52 @@ from verify_release_isolation import verify_personal_integrations
 
 
 class PersonalPackageTests(unittest.TestCase):
+    def testInstallCandidatePreservesPackageIdentityAndExplicitlyDeniesCompleteAcceptance(self):
+        import hashlib,json
+        from mark_install_candidate import mark_candidate
+        with tempfile.TemporaryDirectory() as directory:
+            folder=Path(directory); data=b'synthetic packaging fixture'
+            (folder/'fixture.ipa').write_bytes(data)
+            original={'filename':'fixture.ipa','bytes':len(data),'sha256':hashlib.sha256(data).hexdigest(),
+                      'source_sha':'a'*40,'physical_device_tested':False}
+            (folder/'package.json').write_text(json.dumps(original))
+            mark_candidate(folder)
+            actual=json.loads((folder/'package.json').read_text())
+            self.assertTrue(all(actual[key]==value for key,value in original.items()))
+            self.assertEqual(actual['application_acceptance'],'pending')
+            self.assertIs(actual['complete_application_checks_passed'],False)
+            self.assertTrue(actual['known_unresolved_issues'])
+            self.assertIn('ПОЛНАЯ ПРИЁМКА НЕ ЗАВЕРШЕНА',(folder/'TEST-STATUS.txt').read_text())
+
+    def testInstallCandidateCannotLabelAChangedOrExternalPackage(self):
+        import hashlib,json
+        from mark_install_candidate import mark_candidate
+        with tempfile.TemporaryDirectory() as directory:
+            folder=Path(directory); original={'filename':'fixture.ipa','bytes':3,'sha256':hashlib.sha256(b'old').hexdigest()}
+            (folder/'fixture.ipa').write_bytes(b'new')
+            (folder/'package.json').write_text(json.dumps(original))
+            with self.assertRaises(ValueError): mark_candidate(folder)
+            self.assertEqual(json.loads((folder/'package.json').read_text()),original)
+            self.assertFalse((folder/'TEST-STATUS.txt').exists())
+            original['filename']='../outside.ipa'
+            (folder/'package.json').write_text(json.dumps(original))
+            with self.assertRaises(ValueError): mark_candidate(folder)
+
+    def testInstallCandidateWorkflowLeavesCompleteAcceptanceAsAnIndependentRequirement(self):
+        workflow=yaml.safe_load(Path('.github/workflows/install-candidate.yml').read_text())
+        full=yaml.safe_load(Path('.github/workflows/functional-port.yml').read_text())
+        self.assertEqual(workflow['on']['push']['branches'],['ci/install-candidate'])
+        self.assertNotIn('ci/install-candidate',full['on']['push']['branches'])
+        self.assertFalse(workflow['concurrency']['cancel-in-progress'])
+        steps=workflow['jobs']['install_candidate']['steps']
+        command='\n'.join(step.get('run','') for step in steps)
+        self.assertIn('scripts/package_personal_ipa.py',command)
+        self.assertIn('scripts/verify_release_isolation.py',command)
+        self.assertIn('scripts/mark_install_candidate.py',command)
+        package=next(step for step in steps if step.get('with',{}).get('path')=='.local-checks/ci/iphone11/')
+        self.assertIn('acceptance-pending',package['with']['name'])
+        self.assertEqual(package['if'],'success()')
+
     def testHostedXCTestIsAllowedOnlyInDebugAndCannotLeakIntoDistribution(self):
         with tempfile.TemporaryDirectory() as temporary:
             app = Path(temporary)

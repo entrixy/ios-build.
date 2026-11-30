@@ -1,0 +1,73 @@
+name: iPhone install candidate - application acceptance pending
+"on":
+  push:
+    branches: [ci/install-candidate]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: install-candidate-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  install_candidate:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Record toolchain and check original icon and protocol core
+        run: |
+          mkdir -p .local-checks/ci
+          xcodebuild -version | tee .local-checks/ci/toolchain.log
+          swift scripts/verify_app_icon.swift App/Assets.xcassets/AppIcon.appiconset/AppIcon.png 2>&1 | tee .local-checks/ci/icon-source.log
+          swift test 2>&1 | tee .local-checks/ci/core.log
+      - name: Generate unchanged Store and personal application projects
+        run: |
+          brew install xcodegen
+          python3 -m venv .local-checks/python
+          .local-checks/python/bin/pip install PyYAML==6.0.3
+          xcodegen generate
+          .local-checks/python/bin/python scripts/prepare_personal_project.py
+          xcodegen generate --spec project.personal.json
+      - name: Compile Debug reference for fixture isolation
+        timeout-minutes: 30
+        run: |
+          xcodebuild -project EntrixyPersonal.xcodeproj -scheme Entrixy \
+            -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -clonedSourcePackagesDirPath .local-checks/SourcePackages -derivedDataPath .local-checks/DerivedData \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build 2>&1 | tee .local-checks/ci/debug-build.log
+      - name: Compile normal Store Release and verify privacy and fixture isolation
+        timeout-minutes: 60
+        run: |
+          xcodebuild -project Entrixy.xcodeproj -scheme Entrixy \
+            -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -clonedSourcePackagesDirPath .local-checks/SourcePackages -derivedDataPath .local-checks/ReleaseDerivedData \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build 2>&1 | tee .local-checks/ci/release-build.log
+          python3 scripts/verify_release_isolation.py \
+            .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app \
+            .local-checks/ReleaseDerivedData/Build/Products/Release-iphonesimulator/Entrixy.app
+      - name: Archive actual arm64 IPA and label incomplete application acceptance
+        timeout-minutes: 35
+        run: |
+          python3 scripts/package_personal_ipa.py 2>&1 | tee .local-checks/ci/personal-package.log
+          python3 scripts/mark_install_candidate.py
+      - name: Retain explicitly unaccepted install candidate
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Entrixy-iPhone11-install-candidate-acceptance-pending
+          path: .local-checks/ci/iphone11/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain actual build evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: install-candidate-build-evidence
+          path: .local-checks/ci/*.log
+          if-no-files-found: warn
+          retention-days: 7

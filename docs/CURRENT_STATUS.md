@@ -1,3 +1,16 @@
+User again explicitly demands packaging after nearly a day. Prepare a separate
+INSTALL CANDIDATE while retaining the FULL original goal and unchanged full CI.
+New workflow only ci/install-candidate: genuine AppleCore, Debug reference,
+normal StoreRelease/privacy/isolation, genuinearm64 personal archive, normal IPA
+inspection + explicit application_acceptance=pending / complete checks=false
+and known simulator Files Replace hang in TEST-STATUS.txt. No physical/UI claim.
+Existing functional-port.yml byte-exact to b6e88ed; NO gates weakened, NO useful
+run cancelled. Candidate does NOT complete goal/substitute final accepted IPA.
+48localPython PASS incl candidate checksum/source preservation, rejection of
+changed/external payload, and independent workflow contract. Actual candidate
+IPA still pending; do not claim built/published until actual artifact verified.
+User was told this is an installation candidate, not final accepted release.
+
 Apple21a4521/run46399292578/job141781252354 FAILED:357Core/SDK/preflight PASS,
 4hosted executions PASS; Files1st PASS315.428s,2nd FAIL169.833s line501 after
 Replace (same30s acknowledgment assertion). Actual failure PNG viewed: empty
