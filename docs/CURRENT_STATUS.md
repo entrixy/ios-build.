@@ -1,3 +1,27 @@
+Applef7a7e3b/run46416149673/job141839230815 TERMINAL FAILURE.
+357Core/healthySim/Debug+alltestproducts SDK PASS.4hosted lifecycle executions PASS.
+Files first complete round PASS522.818s; second FAIL394.853s at unchangedline501
+«Files save was not acknowledged» after Save+Replace. Full264/41/Release skipped.
+Actual provider diagnostics FINALLY retained+read:904438B/5434loglines,2service
+samples,collector errors=[]/logexit0. Artifact15380782124,20199643B outerSHA
+4dcdd5330d8431eacd996f02f99ea181e6671b317e000da2fd20a5234c4538a8
+verified/extracted66files native.local-checks/f7a7-files-evidence. FailurePNG viewed.
+Observed boundary:13:05:20 EEXIST/POSIX17 collision+FP-1001;13:05:50 system
+DocumentManager starts FPTrashOperation A892ECA6; FileCoordination reports move
+hint oldEIB→.Trash. NO finish record for that operation before teardown; repeated
+DocumentManager Failed openingURL:2. This localizes failure but does NOT prove
+unique OS root cause. CONTAINER_NOT_FOUND class2 falls back successfully toclass4;
+not proof of app entitlement error. XPC interruptions occur13:07:08 aftertest,
+not evidence they caused hang. Daemon samples are idle, NOT proof of deadlock.
+Next controlled environment comparison: ONLY fullworkflow runner label switches
+Intel→macos-15 (AppleSilicon). Same App/Core, Xcode26.3/iOS26.2 target, generic
+build architecture settings, two realFilesrounds/Replace/30s, all264/41 and all
+finalgates unchanged. Official available image verified:
+https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+https://github.com/actions/runner-images/blob/main/images/macos/macos-15-arm64-Readme.md
+This is a diagnostic comparison, NOT an appfix/acceptance claim or test waiver.
+Candidate2ce52 remains delivered/unaccepted; originalgoal staysactive.
+
 Fullauditb6e88ed run46406825779/job141807230470 TERMINAL FAILURE confirmedREST.
 Annotations explicitly confirm Debug step timed out30minutes; no compilererror
 atretainedtail. Actual simulatorprepare log finalbootstatus timedout300s after
