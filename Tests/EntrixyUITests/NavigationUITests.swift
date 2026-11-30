@@ -444,6 +444,8 @@ final class NavigationUITests: XCTestCase {
         XCTAssertEqual((repeated.value as? String)?.count,enteredPassword.count)
         repeated.typeText("\n")
         XCTAssertTrue(waitForStable(cancel,in:app))
+        XCTAssertEqual((password.value as? String)?.count,enteredPassword.count)
+        XCTAssertEqual((repeated.value as? String)?.count,enteredPassword.count)
         XCTAssertTrue(save.isEnabled);XCTAssertTrue(send.isEnabled);XCTAssertTrue(cancel.isEnabled)
         reviewCapture("backup-password-ready",settledBy:cancel)
         app.buttons["Отмена"].tap()
@@ -457,9 +459,16 @@ final class NavigationUITests: XCTestCase {
         let password = app.secureTextFields["Пароль копии"]
         guard password.waitForExistence(timeout:10) else { XCTFail("Missing backup password form"); return }
         let secret = "files-" + String(UUID().uuidString.prefix(12))
-        password.tap(); password.typeText(secret + "\n")
+        password.tap(); password.typeText(secret)
+        XCTAssertEqual((password.value as? String)?.count,secret.count,"Every typed passphrase character must reach the actual secure field")
+        password.typeText("\n")
+        XCTAssertEqual((password.value as? String)?.count,secret.count,"Dismissing the keyboard must preserve the passphrase")
         let repeated = app.secureTextFields["Повторите пароль"]
-        XCTAssertTrue(waitForStable(repeated,in:app)); repeated.tap(); repeated.typeText(secret + "\n")
+        XCTAssertTrue(waitForStable(repeated,in:app)); repeated.tap(); repeated.typeText(secret)
+        XCTAssertEqual((repeated.value as? String)?.count,secret.count)
+        repeated.typeText("\n")
+        XCTAssertEqual((repeated.value as? String)?.count,secret.count)
+        XCTAssertEqual((password.value as? String)?.count,secret.count,"Editing confirmation must not clear the first field")
         let export = app.buttons["backup-save-file"]
         XCTAssertTrue(waitForStable(export,in:app)); XCTAssertTrue(export.isEnabled)
         let filename = "Entrixy-" + Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))
