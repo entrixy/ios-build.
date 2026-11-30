@@ -53,9 +53,13 @@ jobs:
             -clonedSourcePackagesDirPath .local-checks/SourcePackages \
             -derivedDataPath .local-checks/DerivedData \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | tee .local-checks/ci/debug-build.log
+      - name: Verify actual Files backup round trip before the full suite
+        id: backup_files
+        if: ${{ success() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' }}
+        run: python3 scripts/test_simulator.py --use-built-tests --test EntrixyUITests/NavigationUITests/testBackupFilesExportImportAndWrongPasswordPreserveExistingAccess --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device 2>&1 | tee .local-checks/ci/backup-files-preflight.log
       - name: Run complete hosted and UI suite before packaging
         id: application_tests
-        if: ${{ always() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' }}
+        if: ${{ always() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' && steps.backup_files.outcome == 'success' }}
         run: python3 scripts/test_simulator.py --use-built-tests --complete-suite --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device 2>&1 | tee .local-checks/ci/application-tests.log
       - name: Retain actual UI regression evidence
         if: ${{ always() && steps.application_tests.outcome == 'success' }}
