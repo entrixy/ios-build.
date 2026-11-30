@@ -9,11 +9,19 @@ struct BackupShareFile: Identifiable {
 }
 
 @MainActor final class BackupPresentation: ObservableObject {
-    enum Prompt { case export, password, review, result }
+    enum Prompt { case export, password, review, replace, result }
     @Published var prompt: Prompt? { didSet { updateVisibility() } }
     @Published private(set) var working = false { didSet { updateVisibility() } }
     @Published var password = ""
     @Published var repeated = ""
+    @Published var filename = ""
+    var exportFilename:String { filename.lowercased().hasSuffix(".eib") ? filename : filename + ".eib" }
+    var validFilename:Bool {
+        !filename.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && exportFilename.utf8.count <= 240 &&
+        !filename.contains("/") && !filename.contains("\\") && !filename.contains(":") && !filename.contains("\0") && filename != "." && filename != ".."
+    }
+    private var exportFolder:URL?
+    private var exportTask:Task<URL,Error>?
     @Published var importing = false
     @Published var exporting = false
     @Published private(set) var exportDocument: EncryptedBackupDocument?
@@ -34,7 +42,7 @@ struct BackupShareFile: Identifiable {
     private func updateVisibility() { app.backupPromptPending = prompt != nil || working }
     private func resetExportContext() {
         clearExportFile()
-        exportSessionID = UUID(); exportDocument = nil; exportPending = false
+        exportSessionID = UUID(); exportDocument = nil; exportPending = false; exportFolder = nil
     }
     private func clearExportFile() {
         if let directory = exportDirectory { try? FileManager.default.removeItem(at:directory) }
@@ -51,7 +59,9 @@ struct BackupShareFile: Identifiable {
     func beginExport() {
         guard !working, !exportPending, !exporting, sharing == nil, app.canManageGuestAccess else { return }
         resetExportContext()
-        password = ""; repeated = ""; feedback = nil; manager.clearPreview(); manager.clearExport(); prompt = .export
+        password = ""; repeated = ""; feedback = nil; manager.clearPreview(); manager.clearExport()
+        filename = "Entrixy-" + Date().formatted(.iso8601.year().month().day().dateSeparator(.dash)) + ".eib"
+        prompt = .export
         traceExport("new context " + exportSessionID.uuidString)
     }
     func beginImport() {
@@ -59,13 +69,16 @@ struct BackupShareFile: Identifiable {
         resetExportContext(); feedback = nil; manager.clearPreview(); importing = true
     }
     func cancel() {
-        operation = UUID(); password = ""; repeated = ""; imported = nil; prompt = nil
-        manager.clearPreview()
-        if !working && !exportPending && !exporting && sharing == nil { clearExportFile(); exportDocument = nil; manager.clearExport() }
-        traceExport("cancel; pending=\(exportPending), visible=\(exporting)")
+        operation = UUID(); exportTask?.cancel()
+        password = ""; repeated = ""; imported = nil; prompt = nil
+        importing = false; exporting = false; manager.clearPreview()
+        // Folder selection does not start a provider copy. Writes capture their
+        // immutable bytes and observe cancellation before the atomic commit.
+        if sharing == nil { resetExportContext(); manager.clearExport() }
+        traceExport("cancelled folder/export operation")
     }
     func prepareExport(send: Bool) async {
-        guard !working, !exportPending, !exporting, sharing == nil, password.count >= 8, password == repeated, app.canManageGuestAccess else { return }
+        guard !working, !exportPending, !exporting, sharing == nil, password.count >= 8, password == repeated, (send || validFilename), app.canManageGuestAccess else { return }
         let token = operation, secret = password
         working = true; progress = "backup_create"; feedback = nil
         defer { working = false; password = ""; repeated = "" }
@@ -83,8 +96,7 @@ struct BackupShareFile: Identifiable {
                 let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Entrixy-export-" + UUID().uuidString,isDirectory:true)
                 try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:false)
                 exportDirectory = directory
-                let filename = "Entrixy-" + Date().formatted(.iso8601.year().month().day().dateSeparator(.dash)) + ".eib"
-                let url = directory.appendingPathComponent(filename)
+                let url = directory.appendingPathComponent(exportFilename)
                 do { try data.write(to:url,options:.atomic) }
                 catch { clearExportFile(); throw error }
                 exportFileURL = url
@@ -142,13 +154,41 @@ struct BackupShareFile: Identifiable {
         working = false
         if token == operation { feedback = manager.message; imported = nil; prompt = .result }
     }
+    func chooseExportFolder(_ result:Result<URL,Error>,sessionID:UUID) async {
+        guard exportPending, sessionID == exportSessionID else { return }
+        exporting = false
+        switch result {
+        case .success(let folder): exportFolder = folder; await writeExport(replacing:false)
+        case .failure(let error): didExport(.failure(error),sessionID:sessionID)
+        }
+    }
+    func writeExport(replacing:Bool) async {
+        guard !working, exportPending, let folder = exportFolder,
+              let bytes = exportDocument?.bytes, app.canManageGuestAccess else { return }
+        let token = operation, sessionID = exportSessionID, name = exportFilename
+        working = true; prompt = nil; progress = "backup_create"
+        let task = Task.detached(priority:.userInitiated) {
+            try CoordinatedBackupFileWriter.write(bytes,to:folder,filename:name,replacing:replacing)
+        }
+        exportTask = task
+        defer { working = false; exportTask = nil }
+        do {
+            let destination = try await task.value
+            guard token == operation, sessionID == exportSessionID, app.canManageGuestAccess else { return }
+            didExport(.success(destination),sessionID:sessionID)
+        } catch {
+            guard token == operation, sessionID == exportSessionID else { return }
+            if case CoordinatedBackupFileError.replacementRequired = error { prompt = .replace }
+            else { didExport(.failure(error),sessionID:sessionID) }
+        }
+    }
     func didExport(_ result: Result<URL,Error>, sessionID:UUID? = nil) {
         guard exportPending, sessionID == nil || sessionID == exportSessionID else {
             traceExport("ignored stale completion"); return
         }
         exportPending = false
         exporting = false
-        defer { clearExportFile(); exportDocument = nil; manager.clearExport() }
+        defer { clearExportFile(); exportDocument = nil; exportFolder = nil; manager.clearExport() }
         traceExport("completed session " + exportSessionID.uuidString)
         switch result {
         case .success: markDone(); feedback = ProductText.string("backup_done"); prompt = .result
@@ -192,6 +232,7 @@ struct BackupFlowHost: View {
                         case .export: exportFields
                         case .password: importFields
                         case .review: review
+                        case .replace: Text(ProductText.string("ios_backup_replace_question",flow.exportFilename))
                         case .result: Text(ProductText.systemMessage(flow.feedback ?? ""))
                         }
                     }
@@ -206,11 +247,9 @@ struct BackupFlowHost: View {
             }
         }
         .sheet(isPresented:$flow.exporting) {
-            if let url = flow.exportFileURL {
-                BackupExportPicker(url:url) { [sessionID = flow.exportSessionID] result in
-                    flow.didExport(result,sessionID:sessionID)
-                }.interactiveDismissDisabled()
-            }
+            BackupFolderPicker { [sessionID = flow.exportSessionID] result in
+                Task { await flow.chooseExportFolder(result,sessionID:sessionID) }
+            }.interactiveDismissDisabled()
         }
         .sheet(item:$flow.sharing,onDismiss:flow.removeSharedFile) { item in BackupShareSheet(url:item.url,completion:flow.didShare) }
         .id(flow.exportSessionID)
@@ -226,7 +265,7 @@ struct BackupFlowHost: View {
                     Button { Task { await flow.prepareExport(send:true) } } label: {
                         Label(ProductText.string("ios_backup_share_file"),systemImage:"square.and.arrow.up")
                     }.buttonStyle(SecondaryActionStyle()).accessibilityIdentifier("backup-share-file")
-                }.disabled(flow.password.count < 8 || flow.password != flow.repeated)
+                }.disabled(flow.password.count < 8 || flow.password != flow.repeated || !flow.validFilename)
                 Button(ProductText.string("btn_cancel")) { flow.cancel() }.buttonStyle(SecondaryActionStyle())
             }
         case .password:
@@ -239,12 +278,17 @@ struct BackupFlowHost: View {
                 Button(ProductText.string("btn_cancel")) { flow.cancel() }.buttonStyle(SecondaryActionStyle())
                 Button(ProductText.string("ios_backup_transfer")) { Task { await flow.restore() } }.buttonStyle(PrimaryActionStyle()).disabled(manager.preview == nil)
             }
+        case .replace:
+            EqualActionRow {
+                Button(ProductText.string("btn_cancel")) { flow.cancel() }.buttonStyle(SecondaryActionStyle())
+                Button(ProductText.string("ios_backup_replace"),role:.destructive) { Task { await flow.writeExport(replacing:true) } }.buttonStyle(PrimaryActionStyle())
+            }
         case .result:
             Button(ProductText.string("btn_ok")) { flow.cancel() }.buttonStyle(PrimaryActionStyle())
         }
     }
     private func promptTitle(_ prompt: BackupPresentation.Prompt) -> String {
-        switch prompt { case .export,.result: return "backup_section"; case .password,.review: return "backup_restore" }
+        switch prompt { case .export,.result: return "backup_section"; case .password,.review: return "backup_restore"; case .replace: return "ios_backup_replace_title" }
     }
     private func password(_ title: String,value: Binding<String>) -> some View {
         AppField(ProductText.string(title)) {
@@ -258,6 +302,13 @@ struct BackupFlowHost: View {
         VStack(alignment:.leading,spacing:14) {
             Text(ProductText.string("backup_pass_forgot")).font(.footnote).foregroundStyle(Brand.secondaryInk)
             Text(ProductText.string("backup_send_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            AppField(ProductText.string("ios_backup_filename")) {
+                TextField(ProductText.string("ios_backup_filename"),text:$flow.filename)
+                    .padding(14).background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:12))
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("backup-filename")
+                    .focused($focusedPassword,equals:"filename").submitLabel(.done).onSubmit { focusedPassword = nil }
+            }
+            if !flow.validFilename { Text(ProductText.string("ios_backup_filename_invalid")).font(.footnote).foregroundStyle(AppPalette.destructive) }
             password("backup_pass_label",value:$flow.password)
             password("backup_pass_repeat",value:$flow.repeated)
             if !flow.password.isEmpty, flow.password.count < 8 { Text(ProductText.string("backup_pass_short",8)).font(.footnote).foregroundStyle(AppPalette.destructive) }
@@ -314,14 +365,13 @@ struct BackupImportPicker: UIViewControllerRepresentable {
     }
 }
 
-/// Give UIKit a complete, immutable local file. The source remains alive until
-/// its delegate acknowledges the actual provider copy or reports cancellation.
-struct BackupExportPicker: UIViewControllerRepresentable {
-    let url:URL
+/// Select a security-scoped folder. Entrixy writes with coordination and
+/// explicit replacement consent instead of the native exporter's trash step.
+struct BackupFolderPicker: UIViewControllerRepresentable {
     let completion: @MainActor (Result<URL,Error>) -> Void
     func makeCoordinator() -> BackupImportPicker.Coordinator { .init(completion:completion) }
     func makeUIViewController(context:Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(forExporting:[url],asCopy:true)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes:[.folder],asCopy:false)
         picker.shouldShowFileExtensions = true
         picker.delegate = context.coordinator
         return picker

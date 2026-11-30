@@ -42,11 +42,9 @@ private struct PresentationOwnerAPI: OwnerTransport {
         XCTAssertEqual(manager.exportData,firstBytes)
         XCTAssertEqual(flow.exportDocument?.bytes,firstBytes)
         XCTAssertTrue(flow.password.isEmpty); XCTAssertTrue(flow.repeated.isEmpty)
-        // SwiftUI clears isPresented before invoking its completion callback.
-        flow.exporting = false; flow.cancel()
-        XCTAssertEqual(try Data(contentsOf:firstFile),firstBytes)
-        XCTAssertEqual(flow.exportDocument?.bytes,firstBytes)
-        flow.didExport(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)),sessionID:firstID)
+        // Cancelling the folder picker is not a completed file write.
+        flow.exporting = false
+        await flow.chooseExportFolder(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)),sessionID:firstID)
         XCTAssertEqual(UserDefaults.standard.double(forKey:"entrixy.backup.at"),date)
         XCTAssertNil(manager.exportData); XCTAssertNil(flow.exportDocument)
         XCTAssertNil(flow.exportFileURL); XCTAssertFalse(FileManager.default.fileExists(atPath:firstFile.path))
@@ -66,12 +64,79 @@ private struct PresentationOwnerAPI: OwnerTransport {
         flow.didExport(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)),sessionID:firstID)
         XCTAssertEqual(flow.exportDocument?.bytes,secondBytes)
         XCTAssertEqual(try Data(contentsOf:secondFile),secondBytes)
-        flow.exporting = false
-        flow.didExport(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)),sessionID:secondID)
+        // Background/lock cancellation releases only our prepared snapshot;
+        // a late successful callback cannot mark a cancelled backup saved.
+        flow.cancel()
+        flow.didExport(.success(secondFile),sessionID:secondID)
         XCTAssertNil(flow.exportDocument); XCTAssertNil(manager.exportData)
         XCTAssertNil(flow.exportFileURL); XCTAssertFalse(FileManager.default.fileExists(atPath:secondFile.path))
         XCTAssertEqual(UserDefaults.standard.double(forKey:"entrixy.backup.at"),date)
         XCTAssertEqual(storage.state?.identity,original); XCTAssertEqual(storage.writes,before)
+    }
+    func testFolderReplacementRequiresConsentAndCancelledReplacementPreservesOriginalFile() async throws {
+        let storage = try PresentationStorage(), app = AppModel(storage:storage,ownerAPI:PresentationOwnerAPI())
+        defer { app.suspend() }
+        let manager = BackupManager(app:app,refreshAfterRestore:false), flow = BackupPresentation(app:app,manager:manager)
+        let original = storage.state!.identity, writes = storage.writes
+        let date = UserDefaults.standard.object(forKey:"entrixy.backup.at")
+        let material = UserDefaults.standard.object(forKey:"entrixy.backup.material")
+        defer {
+            UserDefaults.standard.set(date,forKey:"entrixy.backup.at")
+            UserDefaults.standard.set(material,forKey:"entrixy.backup.material")
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        let destination = folder.appendingPathComponent("chosen.eib"), old = Data("existing synthetic archive".utf8)
+        try old.write(to:destination)
+        flow.beginExport(); flow.filename = "chosen"; flow.password = "correct-password"; flow.repeated = flow.password
+        await flow.prepareExport(send:false)
+        let firstID = flow.exportSessionID
+        await flow.chooseExportFolder(.success(folder),sessionID:firstID)
+        XCTAssertEqual(flow.prompt,.replace)
+        XCTAssertEqual(try Data(contentsOf:destination),old)
+        XCTAssertEqual(UserDefaults.standard.object(forKey:"entrixy.backup.at") as? Double,date as? Double)
+        flow.cancel()
+        XCTAssertEqual(try Data(contentsOf:destination),old)
+        await flow.chooseExportFolder(.success(folder),sessionID:firstID)
+        XCTAssertNil(flow.prompt)
+        flow.beginExport(); flow.filename = "chosen.eib"; flow.password = "second-password"; flow.repeated = flow.password
+        await flow.prepareExport(send:false)
+        let payload = try XCTUnwrap(flow.exportDocument?.bytes)
+        await flow.chooseExportFolder(.success(folder),sessionID:flow.exportSessionID)
+        XCTAssertEqual(flow.prompt,.replace)
+        XCTAssertEqual(try Data(contentsOf:destination),old)
+        await flow.writeExport(replacing:true)
+        XCTAssertEqual(flow.prompt,.result)
+        XCTAssertEqual(try Data(contentsOf:destination),payload)
+        XCTAssertNoThrow(try BackupEnvelope.open(Data(contentsOf:destination),password:"second-password"))
+        XCTAssertThrowsError(try BackupEnvelope.open(Data(contentsOf:destination),password:"correct-password"))
+        XCTAssertNotNil(UserDefaults.standard.object(forKey:"entrixy.backup.at"))
+        XCTAssertNil(flow.exportDocument); XCTAssertNil(manager.exportData)
+        XCTAssertEqual(storage.state?.identity,original); XCTAssertEqual(storage.writes,writes)
+    }
+    func testInvalidNameCannotCreateExportAndInvalidDestinationCannotMarkItSaved() async throws {
+        let storage = try PresentationStorage(), app = AppModel(storage:storage,ownerAPI:PresentationOwnerAPI())
+        defer { app.suspend() }
+        let manager = BackupManager(app:app,refreshAfterRestore:false), flow = BackupPresentation(app:app,manager:manager)
+        let stamp = UserDefaults.standard.object(forKey:"entrixy.backup.at") as? Double
+        flow.beginExport(); flow.password = "correct-password"; flow.repeated = flow.password
+        for invalid in ["", "..", "bad/name", "bad\\name", "bad:name", String(repeating:"я",count:121)] {
+            flow.filename = invalid
+            XCTAssertFalse(flow.validFilename)
+            await flow.prepareExport(send:false)
+            XCTAssertFalse(flow.exporting); XCTAssertNil(flow.exportDocument)
+        }
+        flow.filename = "chosen.eib"
+        await flow.prepareExport(send:false)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let old = Data("not a directory".utf8); try old.write(to:file)
+        defer { try? FileManager.default.removeItem(at:file) }
+        await flow.chooseExportFolder(.success(file),sessionID:flow.exportSessionID)
+        XCTAssertEqual(flow.prompt,.result)
+        XCTAssertNotEqual(flow.feedback,ProductText.string("backup_done"))
+        XCTAssertEqual(try Data(contentsOf:file),old)
+        XCTAssertEqual(UserDefaults.standard.object(forKey:"entrixy.backup.at") as? Double,stamp)
     }
     func testFileReaderRejectsOversizedProviderFilesBeforeTheyCanBecomeRestorePlans() throws {
         let picker = UIDocumentPickerViewController(forOpeningContentTypes:[.data],asCopy:true)

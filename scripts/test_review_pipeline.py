@@ -73,6 +73,7 @@ class ReviewPipelineTests(unittest.TestCase):
         self.assertLess(focus,full[0])
         self.assertIn('--test EntrixyUITests/NavigationUITests/testBackupFilesExportImportAndWrongPasswordPreserveExistingAccess',steps[focus]['run'])
         self.assertIn('--test EntrixyAppTests/BackupPresentationTests',steps[focus]['run'])
+        self.assertIn('--test EntrixyAppTests/CoordinatedBackupFileWriterTests',steps[focus]['run'])
         self.assertIn('--iterations 2',steps[focus]['run'])
         self.assertNotIn('-retry-tests-on-failure',steps[focus]['run'])
         self.assertIn("steps.backup_files.outcome == 'success'",steps[full[0]]['if'])

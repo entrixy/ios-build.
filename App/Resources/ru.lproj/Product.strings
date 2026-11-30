@@ -1503,3 +1503,9 @@
 
 "ios_recovery_completed_manual_only" = "Ни один объект или ключ автоматически не восстановлен. Оставшиеся данные требуют ручной проверки.";
 "ios_recovery_completed_empty" = "Объектов и ключей для восстановления нет.";
+
+"ios_backup_filename" = "Имя файла";
+"ios_backup_filename_invalid" = "Укажите имя файла без /, \\, : и не длиннее 240 байт вместе с расширением .eib.";
+"ios_backup_replace_title" = "Заменить копию?";
+"ios_backup_replace_question" = "Файл «%1$@» уже существует. Заменить его новой копией?";
+"ios_backup_replace" = "Заменить";

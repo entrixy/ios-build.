@@ -467,12 +467,12 @@ final class NavigationUITests: XCTestCase {
         func systemButton(_ labels:[String]) -> XCUIElement {
             app.buttons.matching(NSPredicate(format:"label IN %@",labels)).firstMatch
         }
-        let save = systemButton(["Save","Сохранить"])
+        let save = systemButton(["Open","Открыть","Done","Готово","Select","Выбрать"])
         guard save.waitForExistence(timeout:45) else { XCTFail("System Files export did not open"); return }
         if !save.isEnabled {
             let browse = systemButton(["Browse","Обзор"])
             if browse.exists && browse.isHittable { browse.tap() }
-            let localNames = ["On My iPhone","На iPhone","На моем iPhone","На моём iPhone"]
+            let localNames = ["On My iPhone","На iPhone","На\u{00a0}iPhone","На моем iPhone","На моём iPhone"]
             let localCell = app.cells.matching(NSPredicate(format:"label IN %@",localNames)).firstMatch
             let localButton = systemButton(localNames)
             if localCell.exists && localCell.isHittable { localCell.tap() }
@@ -480,7 +480,7 @@ final class NavigationUITests: XCTestCase {
             let downloads = app.cells.matching(NSPredicate(format:"label IN %@",["Downloads","Загрузки"])).firstMatch
             if !save.isEnabled && downloads.exists && downloads.isHittable { downloads.tap() }
         }
-        guard save.isEnabled && save.isHittable else { XCTFail("No writable local Files destination"); return }
+        guard save.waitForExistence(timeout:15), save.isEnabled && save.isHittable else { XCTFail("No writable local Files destination"); return }
         // The iOS document provider's large title reports different legacy
         // and modern AX types. Resolve its stable root as any element rather
         // than enumerating UILabel-backed navigation-bar StaticTexts.

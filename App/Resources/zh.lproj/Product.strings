@@ -1503,3 +1503,9 @@
 
 "ios_recovery_completed_manual_only" = "未自动恢复任何对象或密钥。其余数据需要手动检查。";
 "ios_recovery_completed_empty" = "没有可恢复的对象或密钥。";
+
+"ios_backup_filename" = "文件名";
+"ios_backup_filename_invalid" = "请输入不含 /、\\ 或 : 的文件名，包括 .eib 扩展名在内不超过 240 字节。";
+"ios_backup_replace_title" = "替换备份？";
+"ios_backup_replace_question" = "文件“%1$@”已存在。是否用新备份替换？";
+"ios_backup_replace" = "替换";

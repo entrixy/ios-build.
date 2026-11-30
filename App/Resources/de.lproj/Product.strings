@@ -1503,3 +1503,9 @@
 
 "ios_recovery_completed_manual_only" = "Keine Objekte oder Schlüssel wurden automatisch wiederhergestellt. Die verbleibenden Daten müssen manuell geprüft werden.";
 "ios_recovery_completed_empty" = "Es gibt keine Objekte oder Schlüssel zum Wiederherstellen.";
+
+"ios_backup_filename" = "Dateiname";
+"ios_backup_filename_invalid" = "Dateiname ohne /, \\ oder : eingeben; höchstens 240 Bytes einschließlich .eib.";
+"ios_backup_replace_title" = "Sicherung ersetzen?";
+"ios_backup_replace_question" = "Die Datei „%1$@“ ist bereits vorhanden. Durch die neue Sicherung ersetzen?";
+"ios_backup_replace" = "Ersetzen";

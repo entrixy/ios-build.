@@ -1503,3 +1503,9 @@
 
 "ios_recovery_completed_manual_only" = "Aucun objet ni aucune clé n’a été restauré automatiquement. Les données restantes nécessitent une vérification manuelle.";
 "ios_recovery_completed_empty" = "Il n’y a aucun objet ni aucune clé à restaurer.";
+
+"ios_backup_filename" = "Nom du fichier";
+"ios_backup_filename_invalid" = "Saisissez un nom sans /, \\ ni : et de 240 octets maximum, extension .eib comprise.";
+"ios_backup_replace_title" = "Remplacer la sauvegarde ?";
+"ios_backup_replace_question" = "Le fichier « %1$@ » existe déjà. Le remplacer par la nouvelle sauvegarde ?";
+"ios_backup_replace" = "Remplacer";

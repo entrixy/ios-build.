@@ -55,7 +55,7 @@ jobs:
       - name: Verify backup lifecycle and actual Files round trip before the full suite
         id: backup_files
         if: ${{ success() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' }}
-        run: python3 scripts/test_simulator.py --use-built-tests --test EntrixyUITests/NavigationUITests/testBackupFilesExportImportAndWrongPasswordPreserveExistingAccess --test EntrixyAppTests/BackupPresentationTests --iterations 2 --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device 2>&1 | tee .local-checks/ci/backup-files-preflight.log
+        run: python3 scripts/test_simulator.py --use-built-tests --test EntrixyUITests/NavigationUITests/testBackupFilesExportImportAndWrongPasswordPreserveExistingAccess --test EntrixyAppTests/BackupPresentationTests --test EntrixyAppTests/CoordinatedBackupFileWriterTests --iterations 2 --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device 2>&1 | tee .local-checks/ci/backup-files-preflight.log
       - name: Run complete hosted and UI suite before packaging
         id: application_tests
         if: ${{ always() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' && steps.backup_files.outcome == 'success' }}

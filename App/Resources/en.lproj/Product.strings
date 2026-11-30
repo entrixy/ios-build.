@@ -1503,3 +1503,9 @@
 
 "ios_recovery_completed_manual_only" = "No objects or keys were restored automatically. The remaining data needs manual review.";
 "ios_recovery_completed_empty" = "There are no objects or keys to restore.";
+
+"ios_backup_filename" = "File name";
+"ios_backup_filename_invalid" = "Enter a file name without /, \\, or : and no longer than 240 bytes including .eib.";
+"ios_backup_replace_title" = "Replace backup?";
+"ios_backup_replace_question" = "The file “%1$@” already exists. Replace it with the new backup?";
+"ios_backup_replace" = "Replace";
