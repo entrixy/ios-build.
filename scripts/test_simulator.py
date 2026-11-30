@@ -81,6 +81,7 @@ def _collect_files_failure_diagnostics(device):
     except (OSError,subprocess.SubprocessError) as error:
         record['errors'].append('provider-sample:'+type(error).__name__)
     (output/'diagnostics.json').write_text(json.dumps(record,indent=2)+'\n')
+    print('Retained Files failure diagnostics:',json.dumps(record,sort_keys=True),flush=True)
 
 
 def retain_files_failure_diagnostics(device):

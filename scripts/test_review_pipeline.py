@@ -36,6 +36,24 @@ class ReviewPipelineTests(unittest.TestCase):
             with patch.dict('os.environ',{'GITHUB_ACTIONS':'true'}), patch('test_simulator.Path.mkdir',side_effect=OSError('disk full')), contextlib.redirect_stdout(io.StringIO()):
                 retain_files_failure_diagnostics('owned-device')
 
+    def testEveryCollectedFilesDiagnosticIsIncludedInTheEvidenceUpload(self):
+        import yaml
+        from test_simulator import retain_files_failure_diagnostics
+        workflow=yaml.safe_load((Path(__file__).resolve().parents[1]/'.github/workflows/functional-port.yml').read_text())
+        evidence=next(step for step in workflow['jobs']['compile']['steps'] if step.get('with',{}).get('name')=='iphone11-build-evidence')
+        patterns=evidence['with']['path'].splitlines()
+        def execute(command,**kwargs):
+            if command[0]=='sample': Path(command[-1]).write_text('synthetic provider sample')
+            elif 'stdout' in kwargs: kwargs['stdout'].write(b'synthetic provider log')
+            return subprocess.CompletedProcess(command,0)
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            with patch.dict('os.environ',{'GITHUB_ACTIONS':'true'}), patch('test_simulator.subprocess.run',side_effect=execute), patch('test_simulator.subprocess.check_output',return_value='100 - com.apple.fileproviderd\n'):
+                retain_files_failure_diagnostics('owned-device')
+            files=[file for file in Path('.local-checks/ci/backup-files-diagnostics').rglob('*') if file.is_file()]
+            self.assertEqual(len(files),4)
+            for file in files:
+                self.assertTrue(any((pattern.endswith('/') and Path(pattern.rstrip('/')) in file.parents) or file.match(pattern) for pattern in patterns),str(file)+' is missing from CI evidence upload')
+
     def testWorkflowRunsTheWholeSuiteOnceBeforeReleaseAndNeverCancelsUsefulRuns(self):
         import yaml
         workflow=yaml.safe_load((Path(__file__).resolve().parents[1]/'.github/workflows/functional-port.yml').read_text())

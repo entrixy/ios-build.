@@ -1,3 +1,19 @@
+Apple21a4521/run46399292578/job141781252354 FAILED:357Core/SDK/preflight PASS,
+4hosted executions PASS; Files1st PASS315.428s,2nd FAIL169.833s line501 after
+Replace (same30s acknowledgment assertion). Actual failure PNG viewed: empty
+provider/spinner. Full/Release/IPA skipped. Artifact15371774372,16537674B,outerSHA
+07aca6e82ca1402abe00e095a6914c693d6fd2997f9f2d6e5f16be42da133d6d verified,
+66files native.local-checks/21a452-files-evidence.
+IMPORTANT AGENT ERROR: collector directory backup-files-diagnostics was NOT in
+workflow upload allowlist, so actual system logs/samples were NOT retained and
+cannot be recovered from this downloaded artifact. Do not pretend they were read.
+Fix adds exact directory to evidence upload and prints safe collection summary.
+Meaningful regression runs mocked read-only collector creating all4real local
+output files, then checks EACH against actual workflow upload paths. BEFORE fix
+FAIL: provider-services.txt missing; AFTER fix45Python PASS. Checks original
+XCTest result/read-only bounds remain; no product/UI/assertion/gate change.
+Next Apple run must actually retain and inspect system evidence before app edits.
+
 Apple7767a52/run46392497692/job141758169272 FAILURE: Core357/SDK/preflight PASS;
 4hosted executions PASS, including actual temp-file bytes/lifetime/cleanup.
 Actual Files first round PASS233.440s; second FAIL192.803s line501 after Replace,

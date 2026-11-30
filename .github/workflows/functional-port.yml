@@ -122,6 +122,7 @@ jobs:
             .local-checks/ci/ui-failure-attachments/
             .local-checks/ci/corrected-ui-attachments/
             .local-checks/ci/timeout-diagnostics/
+            .local-checks/ci/backup-files-diagnostics/
           if-no-files-found: warn
           retention-days: 7
       - name: Require healthy simulator for complete acceptance
