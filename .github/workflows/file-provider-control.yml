@@ -42,8 +42,8 @@ jobs:
             -derivedDataPath .local-checks/ProviderControlDerivedData \
             ARCHS="$(uname -m)" ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- \
             build-for-testing 2>&1 | tee .local-checks/ci/control-build.log
-      - name: Exercise two real Files round trips including replacement
-        run: python3 scripts/file_provider_control.py test --extension ${{ matrix.extension }} 2>&1 | tee .local-checks/ci/control-tests.log
+      - name: Exercise coordinated folder writes and actual replacement and reimport
+        run: python3 scripts/file_provider_control.py test --extension ${{ matrix.extension }} --method atomic-folder 2>&1 | tee .local-checks/ci/control-tests.log
       - name: Release only this job's simulator
         if: always()
         run: python3 scripts/prepare_review_simulator.py --cleanup

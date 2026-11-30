@@ -9,6 +9,55 @@ from run_xctest import run_xctest
 from test_simulator import retain_files_failure_diagnostics
 
 
+WRITER_SOURCE = r'''import Foundation
+
+enum CoordinatedBackupFileError: Error { case replacementRequired }
+enum CoordinatedBackupFileWriter {
+    static func write(_ data:Data,to directory:URL,filename:String,replacing:Bool) throws -> URL {
+        guard directory.isFileURL, !filename.isEmpty, filename != ".", filename != "..",
+              filename.utf8.count <= 240, !filename.contains("/"), !filename.contains("\\"),
+              !filename.contains(":"), !filename.contains("\0") else {
+            throw NSError(domain:NSCocoaErrorDomain,code:NSFileWriteInvalidFileNameError)
+        }
+        let scoped = directory.startAccessingSecurityScopedResource()
+        let own = directory.resolvingSymlinksInPath().path.hasPrefix(URL(fileURLWithPath:NSHomeDirectory()).resolvingSymlinksInPath().path + "/")
+        guard scoped || own else { throw NSError(domain:NSCocoaErrorDomain,code:NSFileWriteNoPermissionError) }
+        defer { if scoped { directory.stopAccessingSecurityScopedResource() } }
+        guard try directory.resourceValues(forKeys:[.isDirectoryKey]).isDirectory == true else {
+            throw NSError(domain:NSCocoaErrorDomain,code:NSFileWriteInvalidFileNameError)
+        }
+        let destination = directory.appendingPathComponent(filename,isDirectory:false)
+        var coordinationError:NSError?, result:Result<URL,Error>?
+        let options:NSFileCoordinator.WritingOptions = replacing ? .forReplacing : []
+        NSFileCoordinator().coordinate(writingItemAt:destination,options:options,error:&coordinationError) { target in
+            do {
+                try Task.checkCancellation()
+                var isDirectory:ObjCBool = false
+                let exists = FileManager.default.fileExists(atPath:target.path,isDirectory:&isDirectory)
+                guard !isDirectory.boolValue else { throw NSError(domain:NSCocoaErrorDomain,code:NSFileWriteFileExistsError) }
+                if exists && !replacing { throw CoordinatedBackupFileError.replacementRequired }
+                if replacing {
+                    try data.write(to:target,options:.atomic)
+                } else {
+                    // A same-directory move refuses an intervening destination;
+                    // do not use atomic's implicit overwrite without consent.
+                    let staging = target.deletingLastPathComponent().appendingPathComponent(".entrixy-write-" + UUID().uuidString)
+                    defer { try? FileManager.default.removeItem(at:staging) }
+                    try data.write(to:staging,options:.atomic)
+                    try Task.checkCancellation()
+                    try FileManager.default.moveItem(at:staging,to:target)
+                }
+                result = .success(target)
+            } catch { result = .failure(error) }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let result else { throw NSError(domain:NSCocoaErrorDomain,code:NSFileWriteUnknownError) }
+        return try result.get()
+    }
+}
+'''
+
+
 APP_SOURCE = r'''import UIKit
 import UniformTypeIdentifiers
 
@@ -26,6 +75,9 @@ private final class ControlController: UIViewController, UIDocumentPickerDelegat
     private var exporting = false
     private var expected = Data()
     private var retainedSource: URL?
+    private var selectedFolder: URL?
+    private let launchID = UUID().uuidString
+    private var folderMode:Bool { ProcessInfo.processInfo.arguments.contains("atomic-folder") }
     override func viewDidLoad() {
         super.viewDidLoad(); view.backgroundColor = .systemBackground
         status.text = "Ready"; status.accessibilityIdentifier = "status"
@@ -53,7 +105,8 @@ private final class ControlController: UIViewController, UIDocumentPickerDelegat
             try expected.write(to:file,options:.atomic)
             retainedSource = file // No source deletion at any point in the reproduction.
             exporting = true; status.text = "Selecting"
-            show(UIDocumentPickerViewController(forExporting:[file],asCopy:true))
+            show(folderMode ? UIDocumentPickerViewController(forOpeningContentTypes:[.folder],asCopy:false)
+                            : UIDocumentPickerViewController(forExporting:[file],asCopy:true))
         } catch { status.text = "Error: " + String((error as NSError).code) }
     }
     @objc private func importFile() {
@@ -65,16 +118,50 @@ private final class ControlController: UIViewController, UIDocumentPickerDelegat
         present(picker,animated:true)
     }
     func documentPicker(_ controller:UIDocumentPickerViewController,didPickDocumentsAt urls:[URL]) {
-        defer { controller.dismiss(animated:true) }
         guard let url = urls.first else { status.text = "No URL"; return }
+        if exporting && folderMode {
+            controller.dismiss(animated:true) { self.writeFolder(url,replacing:false) }
+            return
+        }
+        defer { controller.dismiss(animated:true) }
         if exporting { status.text = "Saved"; return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        do { status.text = try Data(contentsOf:url) == expected ? "Imported" : "Wrong bytes" }
+        do {
+            let equal = try Data(contentsOf:url) == expected
+            status.text = equal ? "Imported" : "Wrong bytes"
+            if folderMode { record(readMatches:equal) }
+        }
         catch { status.text = "Error: " + String((error as NSError).code) }
     }
     func documentPickerWasCancelled(_ controller:UIDocumentPickerViewController) {
         status.text = "Cancelled"; controller.dismiss(animated:true)
+    }
+    private var receiptURL:URL { FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("control-result-" + launchID + ".json") }
+    private func record(readMatches:Bool) {
+        let value:[String:Any] = ["fixture":true,"launch_id":launchID,"method":"atomic-folder","bytes":expected.count,
+            "directory":selectedFolder?.lastPathComponent ?? "","written":true,"read_matches":readMatches]
+        if let data = try? JSONSerialization.data(withJSONObject:value,options:.sortedKeys) { try? data.write(to:receiptURL,options:.atomic) }
+    }
+    private func writeFolder(_ folder:URL,replacing:Bool) {
+        let payload = expected, name = retainedSource!.lastPathComponent
+        status.text = "Writing"
+        Task { [weak self] in
+            let result = await Task.detached(priority:.userInitiated) {
+                Result { try CoordinatedBackupFileWriter.write(payload,to:folder,filename:name,replacing:replacing) }
+            }.value
+            guard let self else { return }
+            switch result {
+            case .success:
+                selectedFolder = folder; status.text = "Saved"; record(readMatches:false)
+            case .failure(CoordinatedBackupFileError.replacementRequired):
+                let alert = UIAlertController(title:"Replace existing file?",message:name,preferredStyle:.alert)
+                alert.addAction(UIAlertAction(title:"Отмена",style:.cancel))
+                alert.addAction(UIAlertAction(title:"Заменить",style:.destructive) { _ in self.writeFolder(folder,replacing:true) })
+                present(alert,animated:true)
+            case .failure(let error): status.text = "Error: " + String((error as NSError).code)
+            }
+        }
     }
 }
 '''
@@ -94,7 +181,8 @@ final class FileProviderControlTests: XCTestCase {
     func testExportImportAndReplacementWithIndependentUIKit() {
         let app = XCUIApplication(); self.app = app
         let ext = ProcessInfo.processInfo.environment["PROBE_EXTENSION"]!
-        app.launchArguments = ["--extension",ext,"-AppleLanguages","(ru)","-AppleLocale","ru_RU"]
+        let method = ProcessInfo.processInfo.environment["PROBE_METHOD"] ?? "direct"
+        app.launchArguments = ["--extension",ext,"--method",method,"-AppleLanguages","(ru)","-AppleLocale","ru_RU"]
         app.launch()
         XCTAssertTrue(app.buttons["export"].waitForExistence(timeout:20)); app.buttons["export"].tap()
         func button(_ labels:[String]) -> XCUIElement {
@@ -107,7 +195,7 @@ final class FileProviderControlTests: XCTestCase {
             if cell.exists && cell.isHittable { cell.tap() }
             else if control.exists && control.isHittable { control.tap() }
         }
-        let save = button(["Save","Сохранить"])
+        let save = button(method == "atomic-folder" ? ["Open","Открыть","Done","Готово","Select","Выбрать"] : ["Save","Сохранить"])
         XCTAssertTrue(save.waitForExistence(timeout:45))
         if !save.isEnabled {
             let browse = button(["Browse","Обзор"])
@@ -143,6 +231,7 @@ def prepare():
     root.mkdir(parents=True,exist_ok=False)
     (root/'ControlApp.swift').write_text(APP_SOURCE)
     (root/'ControlTests.swift').write_text(UI_SOURCE)
+    (root/'CoordinatedWriter.swift').write_text(WRITER_SOURCE)
     properties = {'CFBundleDisplayName':'File Provider Control','UILaunchScreen':{},
         'UISupportedInterfaceOrientations':['UIInterfaceOrientationPortrait'],
         'LSSupportsOpeningDocumentsInPlace':True,
@@ -152,7 +241,7 @@ def prepare():
             'UTTypeConformsTo':['public.data'],'UTTypeTagSpecification':{'public.filename-extension':['eib']}}]}
     spec = {'name':'FileProviderControl','options':{'deploymentTarget':{'iOS':'16.0'}},
         'settings':{'base':{'SWIFT_VERSION':'5.0'}},'targets':{
-            'FileProviderControl':{'type':'application','platform':'iOS','sources':['ControlApp.swift'],
+            'FileProviderControl':{'type':'application','platform':'iOS','sources':['ControlApp.swift','CoordinatedWriter.swift'],
                 'settings':{'base':{'PRODUCT_BUNDLE_IDENTIFIER':'com.entrixy.fileprovidercontrol'}},
                 'info':{'path':'ControlInfo.plist','properties':properties}},
             'FileProviderControlUITests':{'type':'bundle.ui-testing','platform':'iOS','sources':['ControlTests.swift'],
@@ -164,7 +253,7 @@ def prepare():
     (root/'project.json').write_text(json.dumps(spec,indent=2)+'\n')
 
 
-def test(ext):
+def test(ext,method):
     report = json.loads(Path('.local-checks/ci/prepared-device.json').read_text())
     device = prepared_device('.local-checks/ci/prepared-device.json',report['runtime'])
     products = Path('.local-checks/ProviderControlDerivedData/Build/Products')
@@ -177,11 +266,20 @@ def test(ext):
     ui = [target for target in targets if 'FileProviderControlUITests' in str(target.get('TestBundlePath',''))]
     if len(ui) != 1: raise RuntimeError('Expected the independent control UI target')
     ui[0].setdefault('EnvironmentVariables',{})['PROBE_EXTENSION'] = ext
+    ui[0]['EnvironmentVariables']['PROBE_METHOD'] = method
     runfile = source.with_name(source.stem+'-control.xctestrun'); runfile.write_bytes(plistlib.dumps(data))
     result = Path('.local-checks/ProviderControlResults')/(ext+'.xcresult'); result.parent.mkdir(exist_ok=True)
     command = ['xcodebuild','-destination','id='+device,'-parallel-testing-enabled','NO',
         'test-without-building','-xctestrun',str(runfile),'-test-iterations','2','-resultBundlePath',str(result)]
     def finished(line):
+        try:
+            container = Path(subprocess.check_output(['xcrun','simctl','get_app_container',device,'com.entrixy.fileprovidercontrol','data'],text=True,timeout=15).strip())
+            for receipt in (container/'Library/Caches').glob('control-result-*.json'):
+                if receipt.is_file() and receipt.stat().st_size < 4096:
+                    value = json.loads(receipt.read_text())
+                    if value.get('fixture') is True:
+                        (Path('.local-checks/ci')/receipt.name).write_text(json.dumps(value,indent=2)+'\n')
+        except (OSError,subprocess.SubprocessError,ValueError): pass
         if ' failed (' in line: retain_files_failure_diagnostics(device)
     try:
         run_xctest(command,timeout=900,report_path=Path('.local-checks/ci/control-progress.json'),on_case_finished=finished)
@@ -196,6 +294,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action',choices=['prepare','test'])
     parser.add_argument('--extension',choices=['txt','eib'],default='txt')
+    parser.add_argument('--method',choices=['direct','atomic-folder'],default='direct')
     args = parser.parse_args()
     if args.action == 'prepare': prepare()
-    else: test(args.extension)
+    else: test(args.extension,args.method)

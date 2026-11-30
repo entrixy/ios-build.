@@ -1,3 +1,33 @@
+Independent UIKit control829e647/run46430973962 BOTH NEGATIVE (expected diagnostic failures).
+TXTjob141890340141: first actualSave/import PASS91.979s; second FAIL49.511s
+ControlTests.swift42 missingSaved30s afterReplace. EIBjob141890340745 firstPASS38.686s,
+secondFAIL48.287s same assertion. UIKit-only/noSwiftUI/Core/keys/AES app, retained
+all sourcefiles, freshmatrixsimulators. Thus reproducible with ordinaryTXT and
+EIB outsideEntrixy; doNOT keep guessingcrypto/model/presentation/sourcecleanup.
+TXTactualgeneratedControlApp.swift byte-equal829generator, failurePNG601B...VIEWED;
+providerlog also collisionPOSIX17→FPTrashOperation6306C63F→FileProviderControl.txt
+movehintto.Trash/noSavedcallback. EIBsamefailedacknowledgement. These establish
+system exporter replacement path failure, not a unique proprietary implementation bug.
+TXTevidence15385745487,4708742B SHAede3f34a523cb461dade4e7321e852b90b64f2bc3e69eefd943e6aa359d4883e
+EIB15386640864,4032163B SHA1c2b4d67072f902a5db81c1cc96a7ad1c51b7cdcd8384f3397fe604c6efb149e
+both outerverified/safeZIP/extracted .local-checks/provider-txt-evidence andprovider-eib-evidence.
+Next CONTROL workaround (no productApp changes yet): directory picker grantsselected
+folder; FoundationNSFileCoordinator writes/new-file stagedmove without overwrite,
+explicitownReplaceconfirmation thenData.atomic forreplacement. NeverOSexporterTrash.
+Samefreshpayload/perlaunch/importbyteequality/tworounds/TXT+EIB independentjobs.
+Per-launch JSONreceipts preserve destinationlastcomponent/read_matches/newlaunchID
+withoutcache-clearingrace. Need actualUIreceipt toprove selectedfolder location.
+Apple supportedfolder+coordinator docs:
+https://developer.apple.com/documentation/uikit/providing-access-to-directories
+https://developer.apple.com/documentation/foundation/nsfilecoordinator/writingoptions/forreplacing
+Atomic+withoutOverwriting MUSTNOTcombine; newfile stagedData+moveItemrefusesexisting;
+explicitreplace usesData.atomic. FSconsent/invalidnames/directory/cancellation checked
+locally viaEXACTwriter3Swiftcases PASS with FAKEscope+coordinator, REALfileIO only;
+NOTApplecoordination/permissionproof. TemporaryCoretest removedfinally. Initial
+privateharness escapedbackslashbadly, fixedrawstring; finalPASS afterOptionSetchange.
+CurrentSwiftparse/generatedJSON/48Python PASS; actualAppleAtomicControlpending.
+OriginalEntrixyfull264/41/Release/finalIPA goal remainsactive/unfulfilled.
+
 Apple012709e/run46426881122/job141876009573 TERMINAL FAILURE on actualARM64.
 prepared-device.json provesarm64/iOS26.2;357Core/SDK/preflightPASS.4hosted executions
 PASS. Files1stPASS79.575s;2ndFAIL78.931s unchangedline501 Saveacknowledgement30s.
