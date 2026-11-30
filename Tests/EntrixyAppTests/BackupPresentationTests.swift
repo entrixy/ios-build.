@@ -27,11 +27,34 @@ private struct PresentationOwnerAPI: OwnerTransport {
         flow.beginExport(); flow.password = "example-password"; flow.repeated = "example-password"
         await flow.prepareExport(send:false)
         XCTAssertTrue(flow.exporting); XCTAssertNotNil(manager.exportData)
+        let firstID = flow.exportSessionID
+        let firstBytes = try XCTUnwrap(flow.exportDocument?.bytes)
+        flow.removeSharedFile() // A dismissal without an active share must not clear a Files export.
+        XCTAssertEqual(manager.exportData,firstBytes)
+        XCTAssertEqual(flow.exportDocument?.bytes,firstBytes)
         XCTAssertTrue(flow.password.isEmpty); XCTAssertTrue(flow.repeated.isEmpty)
-        flow.didExport(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)))
+        // SwiftUI clears isPresented before invoking its completion callback.
+        flow.exporting = false; flow.cancel()
+        XCTAssertEqual(flow.exportDocument?.bytes,firstBytes)
+        flow.didExport(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)),sessionID:firstID)
         XCTAssertEqual(UserDefaults.standard.double(forKey:"entrixy.backup.at"),date)
-        XCTAssertNil(manager.exportData); XCTAssertEqual(storage.state?.identity,original)
-        XCTAssertEqual(storage.writes,before)
+        XCTAssertNil(manager.exportData); XCTAssertNil(flow.exportDocument)
+        XCTAssertEqual(storage.state?.identity,original); XCTAssertEqual(storage.writes,before)
+        flow.beginExport(); flow.password = "second-password"; flow.repeated = "second-password"
+        await flow.prepareExport(send:false)
+        let secondID = flow.exportSessionID
+        XCTAssertNotEqual(firstID,secondID)
+        let secondBytes = try XCTUnwrap(flow.exportDocument?.bytes)
+        XCTAssertNotEqual(firstBytes,secondBytes)
+        XCTAssertNoThrow(try BackupEnvelope.open(secondBytes,password:"second-password"))
+        XCTAssertThrowsError(try BackupEnvelope.open(secondBytes,password:"example-password"))
+        flow.didExport(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)),sessionID:firstID)
+        XCTAssertEqual(flow.exportDocument?.bytes,secondBytes)
+        flow.exporting = false
+        flow.didExport(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)),sessionID:secondID)
+        XCTAssertNil(flow.exportDocument); XCTAssertNil(manager.exportData)
+        XCTAssertEqual(UserDefaults.standard.double(forKey:"entrixy.backup.at"),date)
+        XCTAssertEqual(storage.state?.identity,original); XCTAssertEqual(storage.writes,before)
     }
     func testFileReaderRejectsOversizedProviderFilesBeforeTheyCanBecomeRestorePlans() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ekb")

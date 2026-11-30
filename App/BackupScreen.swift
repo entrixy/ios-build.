@@ -13,7 +13,12 @@ struct EncryptedBackupDocument: FileDocument {
         guard let bytes = configuration.file.regularFileContents, bytes.count <= BackupEnvelope.maxPayloadSize + 58 else { throw BackupFailure.invalidPayload }
         self.bytes = bytes
     }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: bytes) }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--stage-two") { print("Native backup wrapper bytes=\(bytes.count)") }
+        #endif
+        return FileWrapper(regularFileWithContents:bytes)
+    }
 }
 
 struct BackupScreen: View {

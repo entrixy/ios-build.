@@ -16,6 +16,9 @@ struct BackupShareFile: Identifiable {
     @Published var repeated = ""
     @Published var importing = false
     @Published var exporting = false
+    @Published private(set) var exportDocument: EncryptedBackupDocument?
+    @Published private(set) var exportSessionID = UUID()
+    private var exportPending = false
     @Published var sharing: BackupShareFile?
     @Published private(set) var feedback: String?
     @Published private(set) var progress = "backup_checking"
@@ -27,15 +30,31 @@ struct BackupShareFile: Identifiable {
     private var sharedURL: URL?
     init(app: AppModel, manager: BackupManager) { self.app = app; self.manager = manager }
     private func updateVisibility() { app.backupPromptPending = prompt != nil || working }
-    func beginExport() {
-        guard !working, app.canManageGuestAccess else { return }
-        password = ""; repeated = ""; feedback = nil; manager.clearPreview(); manager.clearExport(); prompt = .export
+    private func resetExportContext() {
+        exportSessionID = UUID(); exportDocument = nil; exportPending = false
     }
-    func beginImport() { guard !working, app.canManageGuestAccess else { return }; feedback = nil; manager.clearPreview(); importing = true }
+    private func traceExport(_ event:String) {
+        #if DEBUG && targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--stage-two") {
+            print("Native backup export: " + event)
+        }
+        #endif
+    }
+    func beginExport() {
+        guard !working, !exporting, sharing == nil, app.canManageGuestAccess else { return }
+        resetExportContext()
+        password = ""; repeated = ""; feedback = nil; manager.clearPreview(); manager.clearExport(); prompt = .export
+        traceExport("new context " + exportSessionID.uuidString)
+    }
+    func beginImport() {
+        guard !working, !exporting, sharing == nil, app.canManageGuestAccess else { return }
+        resetExportContext(); feedback = nil; manager.clearPreview(); importing = true
+    }
     func cancel() {
         operation = UUID(); password = ""; repeated = ""; imported = nil; prompt = nil
         manager.clearPreview()
-        if !working && !exporting && sharing == nil { manager.clearExport() }
+        if !working && !exportPending && !exporting && sharing == nil { exportDocument = nil; manager.clearExport() }
+        traceExport("cancel; pending=\(exportPending), visible=\(exporting)")
     }
     func prepareExport(send: Bool) async {
         guard !working, password.count >= 8, password == repeated, app.canManageGuestAccess else { return }
@@ -52,7 +71,11 @@ struct BackupShareFile: Identifiable {
                 try data.write(to:url,options:.atomic)
                 sharedURL = url
                 sharing = BackupShareFile(url:url)
-            } else { exporting = true }
+            } else {
+                exportDocument = EncryptedBackupDocument(bytes:data)
+                exportPending = true; exporting = true
+                traceExport("prepared bytes=\(data.count), session=" + exportSessionID.uuidString)
+            }
         } catch { manager.report(error); feedback = manager.message; if token == operation { prompt = .export } }
     }
     func acceptFile(_ result: Result<URL,Error>) async {
@@ -102,18 +125,25 @@ struct BackupShareFile: Identifiable {
         working = false
         if token == operation { feedback = manager.message; imported = nil; prompt = .result }
     }
-    func didExport(_ result: Result<URL,Error>) {
+    func didExport(_ result: Result<URL,Error>, sessionID:UUID? = nil) {
+        guard exportPending, sessionID == nil || sessionID == exportSessionID else {
+            traceExport("ignored stale completion"); return
+        }
+        exportPending = false
+        defer { exportDocument = nil; manager.clearExport() }
+        traceExport("completed session " + exportSessionID.uuidString)
         switch result {
         case .success: markDone(); feedback = ProductText.string("backup_done"); prompt = .result
         case .failure(let error):
             if (error as NSError).code != NSUserCancelledError { manager.report(error); feedback = manager.message; prompt = .result }
         }
-        manager.clearExport()
     }
     func didShare(_ completed: Bool) {
         if completed { markDone(); feedback = ProductText.string("backup_done"); prompt = .result }
     }
     func removeSharedFile() {
+        traceExport("share dismissal; active=\(sharedURL != nil || sharing != nil)")
+        guard sharedURL != nil || sharing != nil else { return }
         if let url = sharedURL { try? FileManager.default.removeItem(at:url) }
         sharedURL = nil
         sharing = nil; manager.clearExport()
@@ -151,8 +181,9 @@ struct BackupFlowHost: View {
             }
         }.frame(maxWidth:.infinity,maxHeight:.infinity).allowsHitTesting(flow.prompt != nil || flow.working)
         .fileImporter(isPresented:$flow.importing,allowedContentTypes:[.entrixyIOSBackup,.data]) { result in Task { await flow.acceptFile(result) } }
-        .fileExporter(isPresented:$flow.exporting,document:manager.exportData.map { EncryptedBackupDocument(bytes:$0) },contentType:.entrixyIOSBackup,defaultFilename:"Entrixy-\(Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))).eib",onCompletion:flow.didExport)
+        .fileExporter(isPresented:$flow.exporting,document:flow.exportDocument,contentType:.entrixyIOSBackup,defaultFilename:"Entrixy-\(Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))).eib",onCompletion:{ [sessionID = flow.exportSessionID] result in flow.didExport(result,sessionID:sessionID) })
         .sheet(item:$flow.sharing,onDismiss:flow.removeSharedFile) { item in BackupShareSheet(url:item.url,completion:flow.didShare) }
+        .id(flow.exportSessionID)
     }
     @ViewBuilder private func promptActions(_ prompt:BackupPresentation.Prompt) -> some View {
         switch prompt {

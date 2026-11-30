@@ -1,3 +1,24 @@
+Apple d13cf5f/run46370712690: Core/SDK/симулятор PASS. Первый настоящий Files
+round-trip ПОЛНОСТЬЮ PASS166.176s: Save→Browse→выбор EIB→неверный пароль отказ→
+верный пароль preview1owner/0guest→Cancel→исходныйобъект. Второй159.595s FAIL:
+Save и Replace нажаты, затем системный export spinner без callback/«Копия сохранена»
+за30s. Кадр/AX просмотрены. Полный набор/Release/IPA не запускались.
+Уникальная первопричина внутри FileProvider не установлена; нельзя выдавать это за
+доказанную потерю данных. Найден самостоятельный дефект жизненного цикла:
+removeSharedFile даже без активного share очищал manager.exportData, используемую
+fileExporter. Regression на ТОЧНОМ controller-коде с fake manager/observable вLinux
+воспроизвёл nil-вместо-20bytes ДО и прошёл после; UIKit этим не проверен.
+Теперь каждая явная операция имеет новый UI-context, immutable exportDocument
+живёт до завершения даже после isPresented=false/Cancel, stale callbacks другой
+операции игнорируются, неактивный share-dismissal не очищает экспорт. Apple id()
+сбрасывает состояние view: https://developer.apple.com/documentation/swiftui/view/id(_:)
+Тот же hosted cancellation-case усилен реальным ciphertext/password и двухсеансовыми
+assertions; число264/41 не меняется. Этот класс (2hostedcases) теперь входит в
+раннюю проверку вместе с2Filesраундами. Полный набор остаётся нефильтрованным.
+Добавлена толькоDEBUG/simulator/stage-two диагностика числа bytes/событий/UUID
+контекста, без паролей/ключей/телефонов/содержимого. Новый UI ещё НЕ выполнен;
+повторная замена не объявлена исправленной до PASS прежнего сценария.
+
 Apple0d237ce/run46364845329 прошёл357Core/SDK/подготовку симулятора и остановился
 на обоих focusedFiles до Save:189.812s и167.208s,2/2FAIL. Actual error line484:
 чтение navigationBars.staticTexts.allElementsBoundByIndex.map(label) ломается
