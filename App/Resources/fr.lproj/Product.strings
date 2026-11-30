@@ -1485,7 +1485,7 @@
 "ios_recovery_working" = "Récupération de l’accès…";
 "ios_recovery_report" = "Résultat de la récupération";
 "ios_recovery_completed" = "Accès récupéré.";
-"ios_recovery_completed_review" = "Accès récupéré. Ouvrez le résultat pour vérifier les éléments restants.";
+"ios_recovery_completed_review" = "Une partie des accès a été restaurée. Les données restantes nécessitent une vérification manuelle.";
 "ios_recovery_stopped" = "Récupération arrêtée. Vous pouvez reprendre ici à l’étape enregistrée.";
 "ios_recovery_unsupported" = "Ce serveur ne prend pas encore en charge cette récupération. Les données originales sont conservées.";
 "ios_recovery_known" = "Le serveur reconnaît cet accès. Actualisez ses données avant la récupération.";
@@ -1500,3 +1500,6 @@
 "ios_recovery_account_review" = "Vérifiez l’adresse e-mail associée et le compte dans les réglages du serveur.";
 
 "ios_system_backup_transfer_stopped" = "Transfert arrêté. Les accès déjà transférés sont enregistrés. Revenez aux sauvegardes et touchez Continuer pour reprendre.";
+
+"ios_recovery_completed_manual_only" = "Aucun objet ni aucune clé n’a été restauré automatiquement. Les données restantes nécessitent une vérification manuelle.";
+"ios_recovery_completed_empty" = "Il n’y a aucun objet ni aucune clé à restaurer.";

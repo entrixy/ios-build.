@@ -449,6 +449,69 @@ final class NavigationUITests: XCTestCase {
         app.buttons["Отмена"].tap()
         assertBottom(app,["settings","journal"])
     }
+    func testBackupFilesExportImportAndWrongPasswordPreserveExistingAccess() {
+        let app = launch("owner-objects")
+        app.segmentedControls.buttons["Система"].tap()
+        let create = app.buttons["Создать копию"]
+        bringFullyIntoView(create,in:app); XCTAssertTrue(create.isHittable); create.tap()
+        let password = app.secureTextFields["Пароль копии"]
+        guard password.waitForExistence(timeout:10) else { XCTFail("Missing backup password form"); return }
+        let secret = "native-files-review-only"
+        password.tap(); password.typeText(secret + "\n")
+        let repeated = app.secureTextFields["Повторите пароль"]
+        XCTAssertTrue(waitForStable(repeated,in:app)); repeated.tap(); repeated.typeText(secret + "\n")
+        let export = app.buttons["backup-save-file"]
+        XCTAssertTrue(waitForStable(export,in:app)); XCTAssertTrue(export.isEnabled)
+        let filename = "Entrixy-" + Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))
+        export.tap()
+        func systemButton(_ labels:[String]) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format:"label IN %@",labels)).firstMatch
+        }
+        let save = systemButton(["Save","Сохранить"])
+        guard save.waitForExistence(timeout:45) else { XCTFail("System Files export did not open"); return }
+        if !save.isEnabled {
+            let browse = systemButton(["Browse","Обзор"])
+            if browse.exists && browse.isHittable { browse.tap() }
+            let localNames = ["On My iPhone","На iPhone","На моем iPhone","На моём iPhone"]
+            let localCell = app.cells.matching(NSPredicate(format:"label IN %@",localNames)).firstMatch
+            let localButton = systemButton(localNames)
+            if localCell.exists && localCell.isHittable { localCell.tap() }
+            else if localButton.exists && localButton.isHittable { localButton.tap() }
+            let downloads = app.cells.matching(NSPredicate(format:"label IN %@",["Downloads","Загрузки"])).firstMatch
+            if !save.isEnabled && downloads.exists && downloads.isHittable { downloads.tap() }
+        }
+        guard save.isEnabled && save.isHittable else { XCTFail("No writable local Files destination"); return }
+        save.tap()
+        guard app.staticTexts["Копия сохранена"].waitForExistence(timeout:30) else { XCTFail("Files save was not acknowledged"); return }
+        app.buttons["ОК"].tap()
+        let restore = app.buttons["Восстановить"]
+        bringFullyIntoView(restore,in:app); XCTAssertTrue(restore.isHittable); restore.tap()
+        let recent = systemButton(["Recents","Недавние"])
+        if recent.waitForExistence(timeout:5) && recent.isHittable { recent.tap() }
+        let matchingName = NSPredicate(format:"label CONTAINS %@",filename)
+        let fileCell = app.cells.matching(matchingName).firstMatch
+        let fileText = app.staticTexts.matching(matchingName).firstMatch
+        if fileCell.waitForExistence(timeout:20) && fileCell.isHittable { fileCell.tap() }
+        else if fileText.waitForExistence(timeout:10) && fileText.isHittable { fileText.tap() }
+        else { XCTFail("The newly exported backup is missing from the real Files picker"); return }
+        if !password.waitForExistence(timeout:5) {
+            let open = systemButton(["Open","Открыть"])
+            if open.exists && open.isEnabled && open.isHittable { open.tap() }
+        }
+        guard password.waitForExistence(timeout:15) else { XCTFail("Chosen backup did not reach the password form"); return }
+        password.tap(); password.typeText("wrong-native-files-password\n")
+        app.buttons["Проверить"].tap()
+        XCTAssertTrue(app.staticTexts["Неверный пароль или файл повреждён. Доступы не изменялись."].waitForExistence(timeout:30))
+        XCTAssertFalse(app.buttons["Перенести"].exists)
+        XCTAssertTrue(waitForStable(password,in:app)); password.tap(); password.typeText(secret + "\n")
+        app.buttons["Проверить"].tap()
+        guard app.buttons["Перенести"].waitForExistence(timeout:30) else { XCTFail("The saved encrypted backup did not pass the correct password"); return }
+        XCTAssertTrue(app.staticTexts["Своих серверов: 1; полученных ключей: 0."].exists)
+        app.buttons["Отмена"].tap()
+        app.segmentedControls.buttons["Объекты"].tap()
+        XCTAssertTrue(app.staticTexts["Ворота во двор"].waitForExistence(timeout:10))
+        assertBottom(app,["control","settings","guests","journal"])
+    }
     func testInstalledAppIconUsesOriginalMarkOnTheActualHomeScreen() {
         let app = launch("system")
         XCUIDevice.shared.press(.home)
@@ -1066,6 +1129,8 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Результат восстановления"].waitForExistence(timeout:10))
         XCTAssertTrue(waitForStable(app.staticTexts["Ворота во двор"],in:app))
         XCTAssertTrue(app.staticTexts["Восстановлено объектов: 0"].exists)
+        XCTAssertTrue(app.staticTexts["Ни один объект или ключ автоматически не восстановлен. Оставшиеся данные требуют ручной проверки."].exists)
+        XCTAssertFalse(app.staticTexts["Доступ восстановлен. Откройте результат: часть данных требует ручной проверки."].exists)
         let frame = XCTAttachment(screenshot:XCUIScreen.main.screenshot())
         frame.name = "owner-recovery-report"; frame.lifetime = .keepAlways; add(frame)
         app.navigationBars.buttons.element(boundBy:0).tap()

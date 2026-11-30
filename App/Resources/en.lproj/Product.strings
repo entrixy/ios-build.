@@ -1485,7 +1485,7 @@
 "ios_recovery_working" = "Recovering access…";
 "ios_recovery_report" = "Recovery result";
 "ios_recovery_completed" = "Access recovered.";
-"ios_recovery_completed_review" = "Access recovered. Open the result to review the remaining items.";
+"ios_recovery_completed_review" = "Some access was restored. The remaining data needs manual review.";
 "ios_recovery_stopped" = "Recovery stopped. You can continue from the saved step here.";
 "ios_recovery_unsupported" = "This server does not support recovery yet. The original data is saved.";
 "ios_recovery_known" = "The server recognises this access. Refresh its data before recovery.";
@@ -1500,3 +1500,6 @@
 "ios_recovery_account_review" = "Check the linked email and account settings in server settings.";
 
 "ios_system_backup_transfer_stopped" = "Transfer stopped. Access already transferred is saved. Return to backups and tap Continue to resume.";
+
+"ios_recovery_completed_manual_only" = "No objects or keys were restored automatically. The remaining data needs manual review.";
+"ios_recovery_completed_empty" = "There are no objects or keys to restore.";

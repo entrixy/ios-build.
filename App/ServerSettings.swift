@@ -171,7 +171,7 @@ private struct OwnerRecoveryReportScreen: View {
             Section {
                 Text(ProductText.string("ios_recovery_object_count",String(summary.restoredObjects)))
                 Text(ProductText.string("ios_recovery_key_count",String(summary.restoredKeys)))
-                Text(ProductText.string(summary.needsReview ? "ios_recovery_completed_review" : "ios_recovery_completed"))
+                Text(ProductText.string(summary.completionMessageKey))
                     .foregroundStyle(Brand.secondaryInk)
             }
             if !summary.manualObjects.isEmpty {

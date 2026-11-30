@@ -25,8 +25,10 @@ import EntrixyCore
                 checkpoint:{ try app.persistOwnerRecoveryStep($0) },shouldContinue:{
                     self.generation == token && app.ownerRecoveryCanContinue(server,credentials:credentials)
                 })
-            let result = try app.owners.first(where:{ $0.server == server }).flatMap { try OwnerRecoverySummary(owner:$0) }
-            messages[server] = ProductText.string(result?.needsReview == true ? "ios_recovery_completed_review" : "ios_recovery_completed")
+            guard let result = try app.owners.first(where:{ $0.server == server }).flatMap({ try OwnerRecoverySummary(owner:$0) }) else {
+                throw OwnerRecoveryExecutor.Failure.invalidResponse
+            }
+            messages[server] = ProductText.string(result.completionMessageKey)
             return true
         } catch {
             let code = (error as? OwnerAPI.Failure)?.code ?? (error as? GuestAPI.Failure)?.code
@@ -60,6 +62,12 @@ struct OwnerRecoverySummary {
     let manualKeys: [Row]
     let accountNeedsReview: Bool
     var needsReview: Bool { !manualObjects.isEmpty || !manualKeys.isEmpty || accountNeedsReview }
+    var completionMessageKey: String {
+        if restoredObjects == 0 && restoredKeys == 0 {
+            return needsReview ? "ios_recovery_completed_manual_only" : "ios_recovery_completed_empty"
+        }
+        return needsReview ? "ios_recovery_completed_review" : "ios_recovery_completed"
+    }
     init?(owner: OwnerAccount) throws {
         guard let plan = owner.recoveryArchives?.last else { return nil }
         let source = try plan.sourceOwner()

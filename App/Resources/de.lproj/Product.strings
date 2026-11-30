@@ -1485,7 +1485,7 @@
 "ios_recovery_working" = "Zugriff wird wiederhergestellt…";
 "ios_recovery_report" = "Ergebnis der Wiederherstellung";
 "ios_recovery_completed" = "Zugriff wiederhergestellt.";
-"ios_recovery_completed_review" = "Zugriff wiederhergestellt. Öffnen Sie das Ergebnis, um die verbleibenden Einträge zu prüfen.";
+"ios_recovery_completed_review" = "Ein Teil der Zugänge wurde wiederhergestellt. Die verbleibenden Daten müssen manuell geprüft werden.";
 "ios_recovery_stopped" = "Wiederherstellung angehalten. Sie können hier beim gespeicherten Schritt fortsetzen.";
 "ios_recovery_unsupported" = "Dieser Server unterstützt die Wiederherstellung noch nicht. Die Originaldaten bleiben gespeichert.";
 "ios_recovery_known" = "Der Server erkennt diesen Zugriff. Aktualisieren Sie vor der Wiederherstellung seine Daten.";
@@ -1500,3 +1500,6 @@
 "ios_recovery_account_review" = "Prüfen Sie die verknüpfte E-Mail-Adresse und das Konto in den Servereinstellungen.";
 
 "ios_system_backup_transfer_stopped" = "Übertragung angehalten. Bereits übertragene Zugriffe sind gespeichert. Kehren Sie zu den Sicherungen zurück und tippen Sie auf Weiter, um fortzufahren.";
+
+"ios_recovery_completed_manual_only" = "Keine Objekte oder Schlüssel wurden automatisch wiederhergestellt. Die verbleibenden Daten müssen manuell geprüft werden.";
+"ios_recovery_completed_empty" = "Es gibt keine Objekte oder Schlüssel zum Wiederherstellen.";

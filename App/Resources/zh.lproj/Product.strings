@@ -1485,7 +1485,7 @@
 "ios_recovery_working" = "正在恢复访问权限…";
 "ios_recovery_report" = "恢复结果";
 "ios_recovery_completed" = "访问权限已恢复。";
-"ios_recovery_completed_review" = "访问权限已恢复。请打开结果检查其余项目。";
+"ios_recovery_completed_review" = "部分访问权限已恢复。其余数据需要手动检查。";
 "ios_recovery_stopped" = "恢复已停止。您可以在此从已保存的步骤继续。";
 "ios_recovery_unsupported" = "此服务器尚不支持此恢复方式。原始数据已保存。";
 "ios_recovery_known" = "服务器识别此访问权限。请先刷新其数据再恢复。";
@@ -1500,3 +1500,6 @@
 "ios_recovery_account_review" = "请在服务器设置中检查关联邮箱和账户设置。";
 
 "ios_system_backup_transfer_stopped" = "传输已停止。已转移的访问权限已保存。请返回备份页面并点击“继续”以恢复传输。";
+
+"ios_recovery_completed_manual_only" = "未自动恢复任何对象或密钥。其余数据需要手动检查。";
+"ios_recovery_completed_empty" = "没有可恢复的对象或密钥。";

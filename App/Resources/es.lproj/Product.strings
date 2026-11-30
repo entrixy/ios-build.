@@ -1485,7 +1485,7 @@
 "ios_recovery_working" = "Recuperando acceso…";
 "ios_recovery_report" = "Resultado de la recuperación";
 "ios_recovery_completed" = "Acceso recuperado.";
-"ios_recovery_completed_review" = "Acceso recuperado. Abra el resultado para revisar los elementos pendientes.";
+"ios_recovery_completed_review" = "Se restauró parte del acceso. Los datos restantes requieren revisión manual.";
 "ios_recovery_stopped" = "Recuperación detenida. Puede continuar aquí desde el paso guardado.";
 "ios_recovery_unsupported" = "Este servidor aún no admite esta recuperación. Los datos originales están guardados.";
 "ios_recovery_known" = "El servidor reconoce este acceso. Actualice sus datos antes de la recuperación.";
@@ -1500,3 +1500,6 @@
 "ios_recovery_account_review" = "Revise el correo vinculado y la cuenta en los ajustes del servidor.";
 
 "ios_system_backup_transfer_stopped" = "Transferencia detenida. Los accesos ya transferidos están guardados. Vuelva a las copias de seguridad y pulse Continuar para reanudar.";
+
+"ios_recovery_completed_manual_only" = "No se restauró automáticamente ningún objeto ni clave. Los datos restantes requieren revisión manual.";
+"ios_recovery_completed_empty" = "No hay objetos ni claves para restaurar.";
