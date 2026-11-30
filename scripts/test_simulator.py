@@ -206,6 +206,9 @@ def main():
     expected_contact_cases = args.iterations if args.test else 1
     contact_pass = "Test Case '-[EntrixyUITests.NavigationUITests " + CONTACT_UI_TEST.rsplit('/',1)[1] + "]' passed ("
     def retain_completed_contact(line):
+        files_case = "Test Case '-[EntrixyUITests.NavigationUITests testBackupFilesExportImportAndWrongPasswordPreserveExistingAccess]' "
+        if line.startswith(files_case) and ('passed (' in line or 'failed (' in line):
+            retain_fixture_input_trace(device,review=args.review_captures or args.complete_suite)
         if not contact_required or not line.startswith(contact_pass): return
         if len(collected_receipts) >= expected_contact_cases:
             raise RuntimeError('Unexpected replay of the contact UI case')

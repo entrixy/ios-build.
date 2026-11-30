@@ -1,4 +1,6 @@
 import XCTest
+import UIKit
+import UniformTypeIdentifiers
 import EntrixyCore
 @testable import Entrixy
 
@@ -57,6 +59,19 @@ private struct PresentationOwnerAPI: OwnerTransport {
         XCTAssertEqual(storage.state?.identity,original); XCTAssertEqual(storage.writes,before)
     }
     func testFileReaderRejectsOversizedProviderFilesBeforeTheyCanBecomeRestorePlans() throws {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes:[.data],asCopy:true)
+        var results:[Result<URL,Error>] = []
+        let delegate = BackupImportPicker.Coordinator { results.append($0) }
+        let selected = FileManager.default.temporaryDirectory.appendingPathComponent("synthetic.eib")
+        delegate.documentPicker(picker,didPickDocumentsAt:[selected])
+        delegate.documentPickerWasCancelled(picker)
+        XCTAssertEqual(results.count,1,"A late dismissal must not turn a successful import into cancellation")
+        XCTAssertEqual(try results.first?.get(),selected)
+        var cancellation:Error?
+        let cancelled = BackupImportPicker.Coordinator { if case .failure(let error) = $0 { cancellation = error } }
+        cancelled.documentPickerWasCancelled(picker)
+        cancelled.documentPicker(picker,didPickDocumentsAt:[selected])
+        XCTAssertEqual((cancellation as NSError?)?.code,NSUserCancelledError)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".ekb")
         defer { try? FileManager.default.removeItem(at:url) }
         try Data("public fixture".utf8).write(to:url)

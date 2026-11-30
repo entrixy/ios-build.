@@ -37,6 +37,7 @@ struct BackupShareFile: Identifiable {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--stage-two") {
             print("Native backup export: " + event)
+            StageTwoInputTrace.record("backup-export",["state":event])
         }
         #endif
     }
@@ -85,6 +86,7 @@ struct BackupShareFile: Identifiable {
         defer { working = false }
         do {
             let url = try result.get()
+            traceExport("import sandbox copy=\(url.standardizedFileURL.path.hasPrefix(NSHomeDirectory() + "/"))")
             let data = try await Task.detached(priority:.userInitiated) { try Self.readFile(url) }.value
             guard token == operation, app.canManageGuestAccess else { return }
             imported = data; password = ""; feedback = nil; prompt = .password
@@ -180,7 +182,13 @@ struct BackupFlowHost: View {
                 } footer: { promptActions(prompt) }
             }
         }.frame(maxWidth:.infinity,maxHeight:.infinity).allowsHitTesting(flow.prompt != nil || flow.working)
-        .fileImporter(isPresented:$flow.importing,allowedContentTypes:[.entrixyIOSBackup,.data]) { result in Task { await flow.acceptFile(result) } }
+        .sheet(isPresented:$flow.importing) {
+            BackupImportPicker { [sessionID = flow.exportSessionID] result in
+                guard sessionID == flow.exportSessionID else { return }
+                flow.importing = false
+                Task { await flow.acceptFile(result) }
+            }
+        }
         .fileExporter(isPresented:$flow.exporting,document:flow.exportDocument,contentType:.entrixyIOSBackup,defaultFilename:"Entrixy-\(Date().formatted(.iso8601.year().month().day().dateSeparator(.dash))).eib",onCompletion:{ [sessionID = flow.exportSessionID] result in flow.didExport(result,sessionID:sessionID) })
         .sheet(item:$flow.sharing,onDismiss:flow.removeSharedFile) { item in BackupShareSheet(url:item.url,completion:flow.didShare) }
         .id(flow.exportSessionID)
@@ -250,6 +258,36 @@ struct BackupFlowHost: View {
             if let sounds = preview.eventSounds, !sounds.unavailableSamples.isEmpty {
                 Text(ProductText.string("ios_backup_missing_sounds",sounds.unavailableSamples.count)).font(.footnote).foregroundStyle(Brand.secondaryInk)
             }
+        }
+    }
+}
+
+/// Import a private copy: backup inspection must never keep the user's source
+/// document open or edit it through a File Provider security-scoped URL.
+struct BackupImportPicker: UIViewControllerRepresentable {
+    let completion: @MainActor (Result<URL,Error>) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(completion:completion) }
+    func makeUIViewController(context:Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes:[.entrixyIOSBackup,.data],asCopy:true)
+        picker.allowsMultipleSelection = false
+        picker.shouldShowFileExtensions = true
+        picker.delegate = context.coordinator
+        return picker
+    }
+    func updateUIViewController(_ controller:UIDocumentPickerViewController,context:Context) {}
+    @MainActor final class Coordinator: NSObject,UIDocumentPickerDelegate {
+        private var completion: ((Result<URL,Error>) -> Void)?
+        init(completion:@escaping @MainActor (Result<URL,Error>) -> Void) { self.completion = completion }
+        private func finish(_ result:Result<URL,Error>) {
+            let callback = completion; completion = nil
+            callback?(result)
+        }
+        func documentPicker(_ controller:UIDocumentPickerViewController,didPickDocumentsAt urls:[URL]) {
+            if let url = urls.first { finish(.success(url)) }
+            else { finish(.failure(BackupFailure.invalidPayload)) }
+        }
+        func documentPickerWasCancelled(_ controller:UIDocumentPickerViewController) {
+            finish(.failure(NSError(domain:NSCocoaErrorDomain,code:NSUserCancelledError)))
         }
     }
 }

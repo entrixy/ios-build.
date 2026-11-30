@@ -1,3 +1,22 @@
+Apple8c95308/run46377905293 TERMINAL FAILURE:357Core/SDK/симулятор PASS.
+Focused BackupPresentationTests:4/4 executions PASS (2methods twice).
+Files first round PASS268.783s; second FAIL314.169s after Save+Replace:
+«Files save was not acknowledged» within unchanged30s. Full264/41/Release/IPA
+SKIPPED. Lifecycle protection is verified by hosted tests but does NOT fix
+FileProvider replacement hang. Artifact15359254257 verified outerSHA
+5117af553b96b581c47f853d39a334b5633cb24573418eb84aedd963dafc5bf5;
+failure frame viewed: empty provider grid/spinner/filename, no outstanding alert.
+Next source uses UIDocumentPickerViewController(forOpeningContentTypes:asCopy:true)
+for backup import, not an open-in-place provider URL. Apple docs specify selected
+file copy: https://developer.apple.com/documentation/uikit/uidocumentpickerviewcontroller/init(foropeningcontenttypes:ascopy:)
+One-shot delegate ignores late cancel/duplicate selection. Existing hosted reader
+case additionally checks routing/cancellation; same Files roundtrip/Replace twice,
+30s assertion and all final gates remain unchanged. No unique OS root cause claim.
+Safe DEBUG/simulator/stage-two trace now retained for ownerObjects route and at
+Files case completion before later cache reset; no passwords, URLs or contents.
+Local43Python PASS + Swift parse PASS (not Apple typecheck/runtime).
+New iOS behavior/complete acceptance/arm64 IPA still UNVERIFIED.
+
 Apple d13cf5f/run46370712690: Core/SDK/симулятор PASS. Первый настоящий Files
 round-trip ПОЛНОСТЬЮ PASS166.176s: Save→Browse→выбор EIB→неверный пароль отказ→
 верный пароль preview1owner/0guest→Cancel→исходныйобъект. Второй159.595s FAIL:
