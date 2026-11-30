@@ -59,6 +59,8 @@ class ReviewPipelineTests(unittest.TestCase):
         workflow=yaml.safe_load((Path(__file__).resolve().parents[1]/'.github/workflows/functional-port.yml').read_text())
         self.assertFalse(workflow['concurrency']['cancel-in-progress'])
         steps=workflow['jobs']['compile']['steps']
+        prepare=next(step for step in steps if step.get('id')=='simulator_prepare')
+        self.assertFalse(prepare.get('continue-on-error',False),'A failed simulator must stop build/test work on that runner')
         full=[i for i,s in enumerate(steps) if '--complete-suite' in s.get('run','')]
         self.assertEqual(len(full),1)
         command=steps[full[0]]['run']

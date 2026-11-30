@@ -1,3 +1,15 @@
+Fullauditb6e88ed run46406825779/job141807230470 TERMINAL FAILURE confirmedREST.
+Annotations explicitly confirm Debug step timed out30minutes; no compilererror
+atretainedtail. Actual simulatorprepare log finalbootstatus timedout300s after
+2coldattempts. So Files/full/Release/IPA acceptance did NOT execute inthisrun.
+Real CI defect: continue-on-error:true suppressed preflight failure and allowed
+30minutes of compile on a known-unhealthy runner. Removed suppression; normal
+GitHub success gating now skips tools/projects/SDK on failed readiness. Always
+cleanup/evidence/finalhealthgate retained; no test waivers/timeout increases.
+Regression on existingworkflowcontract FAIL-before at suppression flag; all48
+Python PASS afterfix. App/Core unchanged from delivered2ce52 candidate. Original
+fullgoal active; final acceptance and Files root cause still outstanding.
+
 User again explicitly demands packaging after nearly a day. Prepare a separate
 INSTALL CANDIDATE while retaining the FULL original goal and unchanged full CI.
 New workflow only ci/install-candidate: genuine AppleCore, Debug reference,

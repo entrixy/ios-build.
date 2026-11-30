@@ -31,7 +31,6 @@ jobs:
       - name: Prepare healthy job-owned simulator before compilation
         id: simulator_prepare
         timeout-minutes: 25
-        continue-on-error: true
         run: python3 scripts/prepare_review_simulator.py 2>&1 | tee .local-checks/ci/simulator-prepare.log
       - name: Install project generator and isolated spec reader
         run: |
