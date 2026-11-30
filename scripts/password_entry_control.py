@@ -22,7 +22,11 @@ import UIKit
 private struct ControlForm: View {
     @StateObject private var form = FormState()
     @FocusState private var focusedPassword:String?
-    private var explicitPassword:Bool { ProcessInfo.processInfo.arguments.contains("explicit-password") }
+    @State private var launchID=UUID().uuidString
+    private var contentType:UITextContentType? {
+        if ProcessInfo.processInfo.arguments.contains("own-passphrase") { return .newPassword }
+        return ProcessInfo.processInfo.arguments.contains("explicit-password") ? .password : nil
+    }
     private var ready:Bool { form.password.count >= 8 && form.password == form.repeated }
     var body: some View {
         AppDialogSurface {
@@ -51,12 +55,28 @@ private struct ControlForm: View {
                 Button("Отмена") { focusedPassword=nil }.buttonStyle(SecondaryActionStyle())
             }
         }
+        .onChange(of:form.password) { _ in recordTraits() }
+        .onChange(of:form.repeated) { _ in recordTraits() }
+    }
+    private func recordTraits() {
+        func fields(_ view:UIView) -> [[String:Any]] {
+            let current:[[String:Any]] = (view as? UITextField).map {
+                [["content_type":$0.textContentType?.rawValue ?? "nil", "secure":$0.isSecureTextEntry,
+                  "first_responder":$0.isFirstResponder, "length":$0.text?.count ?? 0]]
+            } ?? []
+            return current + view.subviews.flatMap { fields($0) }
+        }
+        let windows=UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        let value:[String:Any] = ["fixture":true,"kind":"password-input-traits","mode":ProcessInfo.processInfo.arguments.contains("own-passphrase") ? "own-passphrase" : "nil",
+            "first_length":form.password.count,"repeated_length":form.repeated.count,"fields":windows.flatMap { fields($0) }]
+        let url=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("control-result-" + launchID + ".json")
+        if let data=try? JSONSerialization.data(withJSONObject:value,options:.sortedKeys) { try? data.write(to:url,options:.atomic) }
     }
     private func password(_ title:String,value:Binding<String>) -> some View {
         AppField(title) {
             SecureField(title,text:value).padding(14).background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:12))
                 .keyboardType(.asciiCapable).textInputAutocapitalization(.never).autocorrectionDisabled()
-                .textContentType(explicitPassword ? .password : nil)
+                .textContentType(contentType)
                 .focused($focusedPassword,equals:title).submitLabel(.done).onSubmit { focusedPassword=nil }
         }
     }
@@ -76,7 +96,11 @@ final class PasswordEntryControlTests: XCTestCase {
     private func launch(_ mode:String) -> XCUIApplication {
         let app=XCUIApplication(); self.app=app
         app.launchArguments=[mode,"-AppleLanguages","(ru)","-AppleLocale","ru_RU"]; app.launch()
-        XCTAssertTrue(app.secureTextFields["Пароль копии"].waitForExistence(timeout:20)); return app
+        let field=app.secureTextFields["Пароль копии"]
+        XCTAssertTrue(field.waitForExistence(timeout:20))
+        let ready=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in field.isHittable && field.frame.height >= 35 && field.frame.width >= 100 },object:nil)
+        XCTAssertEqual(XCTWaiter.wait(for:[ready],timeout:15),.completed)
+        return app
     }
     func testNilHintRecordsActualSystemHeuristic() {
         let app=launch("nil-hint"), field=app.secureTextFields["Пароль копии"]
@@ -89,10 +113,26 @@ final class PasswordEntryControlTests: XCTestCase {
         // Observe the real baseline, even if this independent bundle's
         // heuristic differs; do not manufacture an expected failure.
     }
-    func testExplicitPasswordHintRetainsActualTypedPassphraseAcrossFieldsAndReturn() {
-        let app=launch("explicit-password"), first=app.secureTextFields["Пароль копии"], repeated=app.secureTextFields["Повторите пароль"]
+    func testOwnPassphraseChoiceRetainsActualTypedPassphraseAcrossFieldsAndReturn() {
+        let app=launch("own-passphrase"), first=app.secureTextFields["Пароль копии"], repeated=app.secureTextFields["Повторите пароль"]
         let secret="native-review-only"
-        first.tap(); first.typeText(secret)
+        first.tap()
+        let generation=app.buttons["GenerateStrongPasswordButton"]
+        func declineGeneration() {
+            let close=app.buttons.matching(NSPredicate(format:"identifier == 'xmark' AND label IN %@",["Close","Закрыть"])).firstMatch
+            XCTAssertTrue(close.isHittable); close.tap()
+            let dismissed=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in !generation.exists },object:nil)
+            XCTAssertEqual(XCTWaiter.wait(for:[dismissed],timeout:10),.completed)
+            first.tap()
+        }
+        if generation.waitForExistence(timeout:5) { declineGeneration() }
+        // A first character can trigger the native offer asynchronously. This
+        // deliberate prefix is cleared after making the real user's choice;
+        // no failed fill is silently replayed and no value is injected.
+        first.typeText("x")
+        if generation.waitForExistence(timeout:5) { declineGeneration() }
+        first.typeText(XCUIKeyboardKey.delete.rawValue)
+        first.typeText(secret)
         XCTAssertEqual((first.value as? String)?.count,secret.count)
         first.typeText("\n")
         XCTAssertEqual((first.value as? String)?.count,secret.count)
@@ -102,7 +142,7 @@ final class PasswordEntryControlTests: XCTestCase {
         XCTAssertEqual((repeated.value as? String)?.count,secret.count)
         XCTAssertEqual((first.value as? String)?.count,secret.count)
         XCTAssertTrue(app.buttons["save"].isEnabled)
-        let receipt=XCTAttachment(string:"fixture=true; mode=password; first_length=18; repeated_length=18; save_enabled=true")
+        let receipt=XCTAttachment(string:"fixture=true; mode=own-passphrase; first_length=18; repeated_length=18; save_enabled=true")
         receipt.name="password-input-complete"; receipt.lifetime = .keepAlways; add(receipt)
     }
 }
