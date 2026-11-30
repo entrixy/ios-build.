@@ -1,7 +1,7 @@
 name: Independent UIKit File Provider control
 "on":
   push:
-    branches: [ci/provider-control]
+    branches: [ci/provider-control, ci/provider-control-intel]
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   control:
-    runs-on: macos-15
+    runs-on: ${{ github.ref == 'refs/heads/ci/provider-control-intel' && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
