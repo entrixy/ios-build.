@@ -48,6 +48,48 @@ def retain_timeout_diagnostics(device):
     (output/'diagnostics.json').write_text(json.dumps(record,indent=2)+'\n')
 
 
+def _collect_files_failure_diagnostics(device):
+    """Read-only File Provider evidence on a disposable Actions simulator only.
+
+    Failure diagnostics never retry a scenario, restart a service, touch the
+    provider's files or change the original XCTest result.
+    """
+    if os.environ.get('GITHUB_ACTIONS') != 'true':
+        return
+    output = Path('.local-checks/ci/backup-files-diagnostics')
+    output.mkdir(parents=True,exist_ok=True)
+    record = dict(kind='owned-simulator-files-failure',device=device,samples=[],errors=[])
+    predicate = 'process == "fileproviderd" OR process == "filecoordinationd" OR subsystem BEGINSWITH "com.apple.FileProvider" OR subsystem BEGINSWITH "com.apple.FileCoordination"'
+    try:
+        with (output/'provider.log').open('wb') as handle:
+            result = subprocess.run(['xcrun','simctl','spawn',device,'log','show','--last','15m','--style','compact','--info','--debug','--predicate',predicate],
+                                    stdout=handle,stderr=subprocess.STDOUT,timeout=35)
+            record['log_exit_code'] = result.returncode
+    except (OSError,subprocess.SubprocessError) as error:
+        record['errors'].append('provider-log:'+type(error).__name__)
+    try:
+        services = subprocess.check_output(['xcrun','simctl','spawn',device,'launchctl','list'],text=True,timeout=15)
+        rows = [row for row in services.splitlines() if 'fileprovider' in row.lower() or 'filecoordination' in row.lower()]
+        (output/'provider-services.txt').write_text('\n'.join(rows)+'\n')
+        for row in rows[:4]:
+            fields = row.split()
+            if not fields or not fields[0].isdecimal(): continue
+            pid = fields[0]
+            destination = output/('provider-'+pid+'.sample.txt')
+            subprocess.run(['sample',pid,'3','1','-file',str(destination)],check=True,capture_output=True,timeout=12)
+            record['samples'].append(destination.name)
+    except (OSError,subprocess.SubprocessError) as error:
+        record['errors'].append('provider-sample:'+type(error).__name__)
+    (output/'diagnostics.json').write_text(json.dumps(record,indent=2)+'\n')
+
+
+def retain_files_failure_diagnostics(device):
+    try:
+        _collect_files_failure_diagnostics(device)
+    except (OSError,subprocess.SubprocessError) as error:
+        print('Could not retain Files failure diagnostics:',type(error).__name__,flush=True)
+
+
 def device_screen_probe(device):
     """Read the full native renderer without reopening or replaying a scenario.
 
@@ -209,6 +251,8 @@ def main():
         files_case = "Test Case '-[EntrixyUITests.NavigationUITests testBackupFilesExportImportAndWrongPasswordPreserveExistingAccess]' "
         if line.startswith(files_case) and ('passed (' in line or 'failed (' in line):
             retain_fixture_input_trace(device,review=args.review_captures or args.complete_suite)
+            if 'failed (' in line:
+                retain_files_failure_diagnostics(device)
         if not contact_required or not line.startswith(contact_pass): return
         if len(collected_receipts) >= expected_contact_cases:
             raise RuntimeError('Unexpected replay of the contact UI case')

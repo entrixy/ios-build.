@@ -19,6 +19,23 @@ from prepare_review_simulator import prepared_device, runtime_metadata_before_sc
 
 
 class ReviewPipelineTests(unittest.TestCase):
+    def testFilesFailureDiagnosticsAreReadOnlyAndCannotHideCollectionErrors(self):
+        from test_simulator import retain_files_failure_diagnostics
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            with patch.dict('os.environ',{'GITHUB_ACTIONS':'false'}), patch('test_simulator.subprocess.run') as run:
+                retain_files_failure_diagnostics('owned-device')
+                run.assert_not_called()
+            with patch.dict('os.environ',{'GITHUB_ACTIONS':'true'}), patch('test_simulator.subprocess.run',side_effect=subprocess.TimeoutExpired('log',35)) as run, patch('test_simulator.subprocess.check_output',side_effect=OSError('unavailable')):
+                retain_files_failure_diagnostics('owned-device')
+                command = run.call_args.args[0]
+                self.assertEqual(command[:6],['xcrun','simctl','spawn','owned-device','log','show'])
+                self.assertNotIn('terminate',command)
+            report=json.loads(Path('.local-checks/ci/backup-files-diagnostics/diagnostics.json').read_text())
+            self.assertEqual(report['errors'],['provider-log:TimeoutExpired','provider-sample:OSError'])
+            self.assertEqual(report['samples'],[])
+            with patch.dict('os.environ',{'GITHUB_ACTIONS':'true'}), patch('test_simulator.Path.mkdir',side_effect=OSError('disk full')), contextlib.redirect_stdout(io.StringIO()):
+                retain_files_failure_diagnostics('owned-device')
+
     def testWorkflowRunsTheWholeSuiteOnceBeforeReleaseAndNeverCancelsUsefulRuns(self):
         import yaml
         workflow=yaml.safe_load((Path(__file__).resolve().parents[1]/'.github/workflows/functional-port.yml').read_text())

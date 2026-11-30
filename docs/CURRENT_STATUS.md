@@ -1,3 +1,21 @@
+Apple7767a52/run46392497692/job141758169272 FAILURE: Core357/SDK/preflight PASS;
+4hosted executions PASS, including actual temp-file bytes/lifetime/cleanup.
+Actual Files first round PASS233.440s; second FAIL192.803s line501 after Replace,
+missing acknowledgement30s. Safe trace shows separate AUT pids54727/60344, first
+completion + import sandbox copy=true; second prepared1045bytes/no completion.
+Failure PNG viewed: same empty provider/spinner, no outstanding Replace alert.
+Thus explicit UIKit export ALSO did not resolve it; unique system cause unproved.
+Artifact15369401856,17085210B,outerSHA
+ d8bdff2f74d782dc67bbb4b741e62e11a138b03c88471edb795989789c12d744
+verified/extracted67files native.local-checks/7767-files-evidence. Full/Release/IPA skipped.
+Next source changes diagnostics only: immediately after exact Files testcase
+failure, before simulator cleanup, retain bounded15m unified log filtered to
+FileProvider/FileCoordination and up to4 simulated service samples from launchctl.
+Only GitHubActions disposable simulator, read-only/no service restart/no retry/
+no provider file edits. Collection failures cannot replace original XCTest result.
+No additional product guess or weakened acceptance; same test/gates retained.
+Local44Python PASS; actual collected system evidence pending next Apple run.
+
 Apple2e32b76/run46386865670/job141739286472 TERMINAL FAILURE.
 357Core/SDK/preflight PASS; focused4hosted executions PASS. Files1st PASS182.488s;
 2nd FAIL133.337s line501 after Save+Replace, unchanged30s missing acknowledgement.
