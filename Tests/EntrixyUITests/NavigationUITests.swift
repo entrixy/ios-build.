@@ -416,6 +416,26 @@ final class NavigationUITests: XCTestCase {
         reviewCapture("guest-companies")
         assertBottom(app,["control","settings","guests","journal"])
     }
+    // Choose the real native own-password path before entering the fixture.
+    // The generation offer can appear on focus or after the first character.
+    private func enterOwnBackupPassword(_ secret:String, field:XCUIElement, in app:XCUIApplication) {
+        XCTAssertTrue(waitForStable(field,in:app))
+        field.tap()
+        let generation=app.buttons["GenerateStrongPasswordButton"]
+        func declineGeneration() {
+            let close=app.buttons.matching(NSPredicate(format:"identifier == 'xmark' AND label IN %@",["Close","Закрыть"])).firstMatch
+            XCTAssertTrue(close.isHittable); close.tap()
+            let dismissed=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in !generation.exists },object:nil)
+            XCTAssertEqual(XCTWaiter.wait(for:[dismissed],timeout:10),.completed)
+            field.tap()
+        }
+        if generation.waitForExistence(timeout:5) { declineGeneration() }
+        field.typeText("x")
+        if generation.waitForExistence(timeout:5) { declineGeneration() }
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        field.typeText(secret)
+        XCTAssertEqual((field.value as? String)?.count,secret.count)
+    }
     func testSoundSettingsAndBackupPasswordFormUseRealControlsWithoutExporting() {
         let app = launch("empty")
         app.segmentedControls.buttons["Звуки"].tap()
@@ -435,7 +455,7 @@ final class NavigationUITests: XCTestCase {
         reviewCapture("backup-password",settledBy:cancel)
         let password=app.secureTextFields["Пароль копии"],repeated=app.secureTextFields["Повторите пароль"]
         let enteredPassword="native-review-only"
-        password.tap();password.typeText(enteredPassword)
+        enterOwnBackupPassword(enteredPassword,field:password,in:app)
         XCTAssertEqual((password.value as? String)?.count,enteredPassword.count)
         password.typeText("\n")
         XCTAssertFalse(save.isEnabled)
@@ -459,7 +479,7 @@ final class NavigationUITests: XCTestCase {
         let password = app.secureTextFields["Пароль копии"]
         guard password.waitForExistence(timeout:10) else { XCTFail("Missing backup password form"); return }
         let secret = "files-" + String(UUID().uuidString.prefix(12))
-        password.tap(); password.typeText(secret)
+        enterOwnBackupPassword(secret,field:password,in:app)
         XCTAssertEqual((password.value as? String)?.count,secret.count,"Every typed passphrase character must reach the actual secure field")
         password.typeText("\n")
         XCTAssertEqual((password.value as? String)?.count,secret.count,"Dismissing the keyboard must preserve the passphrase")

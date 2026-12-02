@@ -1,3 +1,7 @@
+## 2 December: native password offer isolated
+Independent Apple control public5d99195, run46475965710/job143453621242 passed compilation and four UI executions. Both own-password cases retained 18 characters in both actual UIKit secure fields with new-password content type; Return and confirmation preserved values and enabled Save. Baseline nil hint retained only one character under the native generation offer. Artifact15604705042 SHA25690af032647a2d76435e90e16300a9dc45411b9d10e739fa7be636a8eeeba87c8 verified locally (size, CRC, safe paths, actual traits and screenshot).
+Main application restores original newPassword semantics; UI tests explicitly close the real native generation offer before entering their chosen fixture. Existing length, Return, confirmation, encrypted Files roundtrip and wrong-password assertions remain. This is a test interaction correction, not proof that the full product already passes. Full268 hosted/41UI, Release/isolation and new physical arm64 IPA remain mandatory for the current batch.
+
 ## Текущий пакет исправления сохранения — 30.11.2026
 
 Опубликованный установочный кандидат остаётся 0.1.1 (2), public2ce52f0.

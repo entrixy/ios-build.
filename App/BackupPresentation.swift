@@ -296,7 +296,7 @@ struct BackupFlowHost: View {
                 .keyboardType(.asciiCapable).textInputAutocapitalization(.never).autocorrectionDisabled()
                 // A local archive passphrase is not an account-signup form.
                 // Do not request the system's generated-new-password mode here.
-                .textContentType(flow.prompt == .export ? nil : .password)
+                .textContentType(flow.prompt == .export ? .newPassword : .password)
                 .focused($focusedPassword,equals:title).submitLabel(.done).onSubmit { focusedPassword=nil }
         }
     }
