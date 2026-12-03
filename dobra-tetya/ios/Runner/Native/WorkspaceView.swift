@@ -170,7 +170,22 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
         guard OriginPolicy.trusted(url) else { return }
         failed = false; loading = true; state()
         let target=childMode ? URL(string:"/child-account.php",relativeTo:url)!.absoluteURL : url
-        web.load(URLRequest(url: target, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 20))
+        if childMode {
+            let store=web.configuration.websiteDataStore.httpCookieStore
+            store.getAllCookies { [weak self] cookies in
+                guard let self=self, self.childMode else { return }
+                let group=DispatchGroup()
+                for cookie in cookies where OriginPolicy.hosts.contains(cookie.domain.trimmingCharacters(in:CharacterSet(charactersIn:"."))) {
+                    group.enter(); store.delete(cookie) { group.leave() }
+                }
+                group.notify(queue:.main) { [weak self] in
+                    guard let self=self, self.childMode else { return }
+                    self.web.load(URLRequest(url:target,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20))
+                }
+            }
+        } else {
+            web.load(URLRequest(url: target, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 20))
+        }
     }
 
     private func state() {
@@ -220,6 +235,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
             }
             decisionHandler(.cancel); return
         }
+        if !childMode, url.path == "/child-account.php" { decisionHandler(.cancel); return }
         if childMode, navigationAction.targetFrame?.isMainFrame != false,
            (!OriginPolicy.trusted(url) || url.path != "/child-account.php") {
             decisionHandler(.cancel); return
@@ -353,7 +369,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
               let bytes = text.data(using: .utf8),
               let data = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
               let action = data["action"] as? String else { return }
-        if message.name == "DobraTeyaChild", web.url?.path == "/child-account.php",
+        if childMode, message.name == "DobraTeyaChild", web.url?.path == "/child-account.php",
            let id=data["id"] as? String, id.range(of:"^[0-9]{1,20}$",options:.regularExpression) != nil {
             let before=web.url, documentID=childDocumentID
             channel.invokeMethod("childRequest",arguments:data) { [weak self] value in
