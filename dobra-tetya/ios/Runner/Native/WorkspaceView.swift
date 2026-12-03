@@ -28,6 +28,8 @@ private final class ScriptRelay: NSObject, WKScriptMessageHandler {
 }
 
 final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, WKUIDelegate, CLLocationManagerDelegate {
+    private var childDocumentID=UUID()
+    private var childMode=false
     private let web: WKWebView
     private let channel: FlutterMethodChannel
     private let relay: ScriptRelay
@@ -89,7 +91,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
                     push:PushHub.shared.configured),
                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
-        for name in ["DobraTeyaGeo", "DobraTeyaService", "DobraTeyaSound"] {
+        for name in ["DobraTeyaGeo", "DobraTeyaService", "DobraTeyaSound", "DobraTeyaChild"] {
             config.userContentController.add(relay, name: name)
         }
         web = WKWebView(frame: frame, configuration: config)
@@ -116,7 +118,11 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
             guard let self = self else { result(nil); return }
             switch call.method {
             case "start":
-                if !self.started { self.started = true; self.load(OriginPolicy.primary) }
+                if !self.started {
+                    self.started = true
+                    self.childMode=(call.arguments as? [String:Any])?["child"] as? Bool ?? false
+                    self.load(self.childMode ? URL(string:"/child-account.php",relativeTo:OriginPolicy.primary)!.absoluteURL : OriginPolicy.primary)
+                }
                 result(nil)
             case "retry": self.switched = false; self.initialNavigation = true; self.load(OriginPolicy.primary); result(nil)
             case "presentationCachePath":
@@ -163,7 +169,8 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     private func load(_ url: URL) {
         guard OriginPolicy.trusted(url) else { return }
         failed = false; loading = true; state()
-        web.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 20))
+        let target=childMode ? URL(string:"/child-account.php",relativeTo:url)!.absoluteURL : url
+        web.load(URLRequest(url: target, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 20))
     }
 
     private func state() {
@@ -172,6 +179,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        childDocumentID=UUID()
         // A new document never inherits an active location callback or permission action.
         stopLocation(); pendingLocationAction = nil; generation += 1
         loading = true; failed = false; state()
@@ -207,8 +215,13 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
                (path == "/login" || path == "/app/login"), navigationAction.sourceFrame.isMainFrame {
                 stopLocation()
                 PushHub.shared.logout()
-                channel.invokeMethod("childAccount", arguments: nil)
+                childMode=true
+                load(URL(string:"/child-account.php",relativeTo:OriginPolicy.primary)!.absoluteURL)
             }
+            decisionHandler(.cancel); return
+        }
+        if childMode, navigationAction.targetFrame?.isMainFrame != false,
+           (!OriginPolicy.trusted(url) || url.path != "/child-account.php") {
             decisionHandler(.cancel); return
         }
         // HTTPS child frames may display maps/payment widgets, but have no bridge.
@@ -340,6 +353,19 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
               let bytes = text.data(using: .utf8),
               let data = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any],
               let action = data["action"] as? String else { return }
+        if message.name == "DobraTeyaChild", web.url?.path == "/child-account.php",
+           let id=data["id"] as? String, id.range(of:"^[0-9]{1,20}$",options:.regularExpression) != nil {
+            let before=web.url, documentID=childDocumentID
+            channel.invokeMethod("childRequest",arguments:data) { [weak self] value in
+                guard let self=self, self.childDocumentID==documentID, self.web.url==before, let response=value as? [String:Any],
+                      let bytes=try? JSONSerialization.data(withJSONObject:[id,response]),
+                      let json=String(data:bytes,encoding:.utf8) else { return }
+                if response["disconnected"] as? Bool == true { self.childMode=false }
+                self.web.evaluateJavaScript("window.ChildAccount?.receive(..."+json+");",completionHandler:nil)
+            }
+            return
+        }
+        if childMode { return }
         if message.name == "DobraTeyaGeo" {
             switch action {
             case "settings": showNativeSettings()
@@ -596,6 +622,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     }
 
     private func startPolicyLoop() {
+        guard !childMode else { return }
         guard started, !loading, !failed, UIApplication.shared.applicationState == .active,
               OriginPolicy.trusted(web.url) else { return }
         if policyTimer == nil {
@@ -608,6 +635,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     }
 
     private func refreshPolicy(force: Bool = false) {
+        guard !childMode else { return }
         let renewInBackground = backgroundRenewalEligible
         let expiredBackgroundLease = !policyFresh && renewInBackground
         if !policyFresh && !renewInBackground { revokeServerLocation() }

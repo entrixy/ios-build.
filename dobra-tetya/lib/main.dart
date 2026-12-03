@@ -28,7 +28,7 @@ class DobraTetya extends StatelessWidget {
       scaffoldBackgroundColor: backgroundColor,
       useMaterial3: true,
     ),
-    home: const ChildAccountShell(adult: NannyWorkspace()),
+    home: const NannyWorkspace(),
   );
 }
 
@@ -41,6 +41,7 @@ class NannyWorkspace extends StatefulWidget {
 
 class _NannyWorkspaceState extends State<NannyWorkspace> {
   MethodChannel? _channel;
+  final _childClient=ChildAccountClient();
   bool _loading = true;
   bool _error = false;
   bool _canGoBack = false;
@@ -54,8 +55,8 @@ class _NannyWorkspaceState extends State<NannyWorkspace> {
     final channel = MethodChannel('ru.tyotya.ios/webview/$id');
     _channel = channel;
     channel.setMethodCallHandler((call) async {
-      if (!mounted) return;
-      if (call.method == 'childAccount') { childAccountRequested.value = true; return; }
+      if (!mounted) return null;
+      if (call.method == 'childRequest') { return _childClient.request(Map<String,dynamic>.from(call.arguments as Map)); }
       if (call.method == 'state') {
         final state = Map<String, dynamic>.from(call.arguments as Map);
         _loadingTimer?.cancel();
@@ -74,8 +75,14 @@ class _NannyWorkspaceState extends State<NannyWorkspace> {
       }
     });
     // Native view waits until the event listener exists (no initial-event race).
-    channel.invokeMethod<void>('start');
+    _startWorkspace(channel);
     unawaited(_loadPresentation(channel));
+  }
+
+  Future<void> _startWorkspace(MethodChannel channel) async {
+    bool child=true;
+    try { child=await _childClient.hasCredential(); } catch (_) {}
+    if(mounted)await channel.invokeMethod<void>('start',{'child':child});
   }
 
   Future<void> _loadPresentation(MethodChannel channel) async {

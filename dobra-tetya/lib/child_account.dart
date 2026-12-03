@@ -1,78 +1,73 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-final childAccountRequested = ValueNotifier<bool>(false);
-const _vault = MethodChannel('ru.tyotya/child-vault');
-
-class ChildAccountShell extends StatefulWidget {
-  final Widget adult;
-  const ChildAccountShell({super.key, required this.adult});
-  @override
-  State<ChildAccountShell> createState() => _ChildAccountShellState();
-}
-
-class _ChildAccountShellState extends State<ChildAccountShell>
-    with WidgetsBindingObserver {
-  final _code = TextEditingController();
+/// Private credential transport only. All screens are served by the website.
+class ChildAccountClient {
+  static const _vault = MethodChannel('ru.tyotya/child-vault');
+  static String nonce() => List.generate(32,
+          (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'))
+      .join();
   String? _token;
-  Map<String, dynamic>? _child;
-  String _error = '';
-  bool _ready = false, _busy = false, _mode = false;
-  Timer? _timer;
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    childAccountRequested.addListener(_requested);
-    _restore();
+  bool _busy = false;
+  Future<bool> hasCredential() async {
+    _token = await _vault.invokeMethod<String>('read');
+    return _token != null;
   }
 
-  void _requested() {
-    if (childAccountRequested.value && mounted) {
-      setState(() {
-        _mode = true;
-        _error = '';
-      });
+  Future<Map<String, dynamic>> request(Map<String, dynamic> input) async {
+    if (_busy) {
+      return {
+        'success': false,
+        'error': 'Дождитесь завершения предыдущего действия'
+      };
     }
-  }
-
-  Future<void> _restore() async {
+    _busy = true;
     try {
-      _token = await _vault.invokeMethod<String>('read');
-      if (_token != null) {
-        _mode = true;
-        await _refresh();
+      final action = input['action'];
+      if (!['boot', 'status', 'connect', 'disconnect'].contains(action)) {
+        return {'success': false, 'error': 'Неизвестное действие'};
       }
+      await hasCredential();
+      if (action == 'connect') {
+        final code = input['code'];
+        if (code is! String || !RegExp(r'^\d{8}$').hasMatch(code)) {
+          return {'success': false, 'error': 'Введите 8 цифр'};
+        }
+        _token ??= List.generate(
+            32,
+            (_) => Random.secure()
+                .nextInt(256)
+                .toRadixString(16)
+                .padLeft(2, '0')).join();
+        await _vault.invokeMethod<void>('write', _token);
+      }
+      if (action == 'disconnect' && _token == null) {
+        return {'success': true, 'disconnected': true};
+      }
+      if (_token == null) return {'success': true, 'child': null};
+      final data = await _api(
+          action == 'boot' ? 'status' : action, input['code'] as String? ?? '');
+      if (action == 'disconnect' &&
+          (data['success'] == true || _token == null)) {
+        await _vault.invokeMethod<void>('delete');
+        _token = null;
+        return {'success': true, 'disconnected': true};
+      }
+      return data;
     } catch (_) {
-      _error = 'Не удалось прочитать подключение. Повторите запуск приложения.';
-      _mode = true;
-    }
-    if (mounted) setState(() => _ready = true);
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (_mode &&
-          _token != null &&
-          !_busy &&
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-        _refresh();
-      }
-    });
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed &&
-        _mode &&
-        _token != null &&
-        !_busy) {
-      _refresh();
+      return {
+        'success': false,
+        'error':
+            'Не удалось получить результат. Проверьте подключение перед повтором'
+      };
+    } finally {
+      _busy = false;
     }
   }
 
-  Future<Map<String, dynamic>> _api(String action) async {
+  Future<Map<String, dynamic>> _api(String action, String code) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final req = await client
@@ -85,7 +80,7 @@ class _ChildAccountShellState extends State<ChildAccountShell>
       req.write(jsonEncode({
         'action': action,
         'token': _token,
-        'code': _code.text,
+        'code': code,
         'platform': Platform.isIOS ? 'ios' : 'android'
       }));
       final response = await req.close().timeout(const Duration(seconds: 12));
@@ -98,176 +93,14 @@ class _ChildAccountShellState extends State<ChildAccountShell>
       if (response.statusCode == 401) {
         await _vault.invokeMethod<void>('delete');
         _token = null;
-        _child = null;
       }
+      if (response.statusCode == 401) data['revoked'] = true;
       if (data['success'] != true) {
-        throw Exception(data['error'] ?? 'Нет связи с сервером');
+        return data;
       }
       return data;
     } finally {
       client.close(force: true);
     }
-  }
-
-  Future<void> _refresh() async {
-    if (_busy) return;
-    _busy = true;
-    try {
-      final data = await _api('status');
-      if (mounted) {
-        setState(() {
-          _child = Map<String, dynamic>.from(data['child'] as Map);
-          _error = '';
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _busy = false);
-      } else {
-        _busy = false;
-      }
-    }
-  }
-
-  Future<void> _connect() async {
-    if (_busy || !RegExp(r'^\d{8}$').hasMatch(_code.text)) return;
-    setState(() => _busy = true);
-    try {
-      // Persist before sending: the same secret recovers an uncertain success.
-      _token ??= List.generate(
-          32,
-          (_) => Random.secure()
-              .nextInt(256)
-              .toRadixString(16)
-              .padLeft(2, '0')).join();
-      await _vault.invokeMethod<void>('write', _token);
-      final data = await _api('connect');
-      _code.clear();
-      if (mounted) {
-        setState(() {
-          _child = Map<String, dynamic>.from(data['child'] as Map);
-          _error = '';
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _leave() async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      if (_child != null) await _api('disconnect');
-      await _vault.invokeMethod<void>('delete');
-      _token = null;
-      _child = null;
-      _code.clear();
-      childAccountRequested.value = false;
-      if (mounted) {
-        setState(() {
-          _mode = false;
-          _error = '';
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    childAccountRequested.removeListener(_requested);
-    _timer?.cancel();
-    _code.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_ready) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-    if (!_mode) return widget.adult;
-    return Scaffold(
-        appBar: AppBar(title: const Text('Детский аккаунт')),
-        body: SafeArea(
-            child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: Center(
-                    child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 440),
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Image.asset('assets/logo.png', height: 72),
-                              const SizedBox(height: 32),
-                              if (_child != null) ...[
-                                Text('Привет, ${_child!['name']}!',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineSmall),
-                                const SizedBox(height: 16),
-                                const Text(
-                                    'Телефон подключён к твоему профилю. Подключением управляет родитель.'),
-                              ] else ...[
-                                const Text(
-                                    'Попроси родителя открыть раздел «Дети» и получить код подключения.'),
-                                const SizedBox(height: 20),
-                                TextField(
-                                    controller: _code,
-                                    enabled: !_busy,
-                                    keyboardType: TextInputType.number,
-                                    maxLength: 8,
-                                    inputFormatters: [
-                                      FilteringTextInputFormatter.digitsOnly
-                                    ],
-                                    decoration: const InputDecoration(
-                                        labelText: 'Код из 8 цифр'),
-                                    onChanged: (_) => setState(() {}),
-                                    onSubmitted: (_) => _connect()),
-                                FilledButton(
-                                    onPressed: !_busy && _code.text.length == 8
-                                        ? _connect
-                                        : null,
-                                    child: const Text('Подключить')),
-                              ],
-                              if (_busy)
-                                const Padding(
-                                    padding: EdgeInsets.all(16),
-                                    child: Center(
-                                        child: CircularProgressIndicator())),
-                              if (_error.isNotEmpty)
-                                Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        vertical: 16),
-                                    child: Text(_error,
-                                        style: TextStyle(
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .error))),
-                              if (_token != null)
-                                TextButton(
-                                    onPressed: _busy ? null : _refresh,
-                                    child: const Text('Проверить подключение')),
-                              TextButton(
-                                  onPressed: _busy ? null : _leave,
-                                  child: Text(_child == null
-                                      ? 'Вернуться ко входу'
-                                      : 'Отключить этот телефон')),
-                            ]))))));
   }
 }
