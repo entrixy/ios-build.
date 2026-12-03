@@ -1240,7 +1240,7 @@ extension OwnerAccountTests {
     }
     @MainActor func testLaterOwnerRefreshWaitsAndReadsTheNewServerStateWithoutMutatingOrDialing() async throws {
         let f = try await pendingPhoneFixture()
-        defer { f.model.suspend(); f.control.suspend() }
+        defer { f.api.syncHook = nil; f.api.syncWait = nil; f.model.suspend(); f.control.suspend() }
         var release:CheckedContinuation<Void,Never>?
         var readNumber = 0
         f.api.syncWait = { await withCheckedContinuation { release = $0 } }
