@@ -1,0 +1,47 @@
+--- a/lib/notification.php
++++ b/lib/notification.php
+@@ -504,6 +504,7 @@
+  * уходила в обычный (24.10.2026).
+  */
+ function send_notification_fcm(int $user_id, string $notification_type, array $data, bool $alert = false): bool {
++    require_once __DIR__.'/ios_push.php';
+     $_log_fcm = function (string $recipient, bool $ok, ?string $err = null, ?string $mid = null)
+                 use ($user_id, $notification_type, $data, $alert) {
+         try {
+@@ -516,7 +517,7 @@
+     };
+ 
+     try {
+-        $tokens = db_fetch_all("SELECT fcm_token FROM user_fcm_token WHERE user_id = ?", [$user_id]);
++        $tokens = db_fetch_all(ios_fcm_select_sql(), [$user_id]);
+         if (empty($tokens)) return false;   // приложения у человека нет — это не сбой, в лог не пишем
+ 
+         // Ключ берём из _config.php. Файлом его держать нельзя: nginx на
+@@ -581,13 +582,8 @@
+             ];
+             if ($_snd_url) $fcm_data['sound_url'] = (defined('SITE_URL') ? SITE_URL : 'https://xn--80abi4blna6hcs.xn--p1ai') . $_snd_url;
+ 
+-            $payload = json_encode([
+-                'message' => [
+-                    'token' => $row['fcm_token'],
+-                    'data' => $fcm_data,
+-                    'android' => ['priority' => 'high'],
+-                ],
+-            ]);
++            $payload = json_encode(['message' => ios_aware_fcm_message(
++                $row['fcm_token'], (string)($row['platform'] ?? 'android'), $fcm_data, $user_id)]);
+ 
+             $ch = curl_init("https://fcm.googleapis.com/v1/projects/{$sa['project_id']}/messages:send");
+             curl_setopt($ch, CURLOPT_POST, true);
+@@ -658,8 +654,9 @@
+  * @param array  $params  role, trip_id, geo_interval, notification_text
+  */
+ function send_fcm_service_command(int $user_id, string $action, array $params = []): bool {
+-    try {
+-        $tokens = db_fetch_all("SELECT fcm_token FROM user_fcm_token WHERE user_id = ?", [$user_id]);
++    require_once __DIR__.'/ios_push.php';
++    try {
++        $tokens = db_fetch_all(ios_fcm_select_sql(true), [$user_id]);
+         if (empty($tokens)) return false;
+ 
+         $sa_path = '/home/tyotya/secrets/firebase-service-account.json';

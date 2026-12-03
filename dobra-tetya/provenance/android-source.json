@@ -1,0 +1,23 @@
+{
+  "baseline": "Play 1.1.44+46",
+  "source": "/home/tyotya/projects/dobra_tetya_play",
+  "flutter_commit": "c197ca5199e9ee5661e865596c9c07294dfab51c",
+  "files": {
+    "lib/main.dart": "4cdb12aa2b14792120a78f6ad7498bf43d7f99f57c05d20bd9556daf3344cd85",
+    "pubspec.yaml": "7bddee4bdda52d9fa0a67a74604629523f5e4d6e0c261bfefe8d7e16d927be12",
+    "pubspec.lock": "0a660ed1c75f84f9dc471bf003c2a45cd1da84afc6817c21b7ef46e6b12ee60d",
+    "assets/icon.png": "6716485984583d5e09f1e03779e227ce7382035024eb1b3e6f3f5c5f1336c8ad",
+    "assets/logo.png": "f371f4ccbc005b8238ab1c3185245726de3775177ea38544a988cc4658c22a12",
+    "assets/notification_sound.mp3": "e6ccf78953ad4557c73235b801bbf73ff8dee5b6b4a53dfc6bdd1466dcb73220",
+    "android/app/src/main/AndroidManifest.xml": "3b0fd2ba29f675729cefebea9623e634bd634f8766cab05b71ef5abf666fb0f2",
+    "android/app/src/main/kotlin/ru/tyotya/app/MainActivity.kt": "bcdb38d2b9b881144195893c11596d7f3156bb22f2e59833a0288b12931a7ab5",
+    "android/app/src/main/res/values/colors.xml": "66b31171276c3db37259a94a4514c26583ae8af3d786ca0551ac834b97c67cbb",
+    "android/app/src/main/res/values/styles.xml": "937d7c82f539c72eb94fd3a3773f29b3d3fef1997213c92cb632298cedf4bda9",
+    "android/app/src/main/res/values-night/styles.xml": "8c5bad5152f217e837519f9c15211d19f39bd45f5f67faf6dd81cb4b299e518f",
+    "android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml": "fe16ab84762f42e1166a008c9c77227fa3ba8399088bf9667e83d04bc4322af1",
+    "android/app/src/main/res/drawable-v21/launch_background.xml": "cc80b692f2305309003503abd99ae915df0234ae23aa9857f4da5acea8ed9f27",
+    "android/app/src/main/res/drawable/launch_background.xml": "cc80b692f2305309003503abd99ae915df0234ae23aa9857f4da5acea8ed9f27",
+    "android/app/src/main/res/raw/keep.xml": "237fa4b687fb98005f8a85c5635bcbb96f97f83dc2be6cd1d451536f30861d64"
+  },
+  "comparison": "main.dart differs from previous client only in _appVersion (1.1.42 -> 1.1.44). New iOS-specific implementation; no Android signing, credentials or build output copied."
+}

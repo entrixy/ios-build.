@@ -1,0 +1,29 @@
+--- a/js/profile-page.js
++++ b/js/profile-page.js
+@@ -311,6 +311,14 @@
+         if (section.dataset.geoInit) return;
+         section.dataset.geoInit = '1';
+         section.style.display = '';
++        if (window.DobraTetya && window.DobraTetya.platform === 'ios') {
++            var hint = section.querySelector('.profile-geo-warn span');
++            if (hint) hint.textContent = 'В настройках приложения включите передачу геопозиции в фоне и разрешите геолокацию в настройках iPhone. Перед началом работы откройте приложение';
++            var tripDescription = section.querySelector('input[value="during_trip"] ~ .profile-geo-option-body .profile-geo-option-desc');
++            if (tripDescription) tripDescription.textContent = 'С момента выезда к ребёнку до завершения поездки. До посадки ваша позиция видна родителю только в пределах 1 км от места встречи';
++            var hoursDescription = section.querySelector('input[value="working_hours"] ~ .profile-geo-option-body .profile-geo-option-desc');
++            if (hoursDescription) hoursDescription.textContent = 'Передавать позицию в часы, указанные в вашем рабочем графике, чтобы предлагать близкие заказы';
++        }
+ 
+         var radios = section.querySelectorAll('input[name="geo_tracking"]');
+         radios.forEach(function (radio) {
+@@ -327,6 +335,11 @@
+                     if (!j.ok && window.appShowToast) window.appShowToast('Не удалось сохранить', 'error');
+                     if (j.ok && window.DobraTetya) {
+                         document.body.dataset.geoTracking = radio.value;
++                        if (window.DobraTetya.platform === 'ios') {
++                            if (radio.value === 'never' && window.DobraTetya.stopService) window.DobraTetya.stopService();
++                            else if (window.DobraTetya.startService) window.DobraTetya.startService({role: 'nanny'});
++                            return;
++                        }
+                         if (radio.value === 'working_hours' && window.DobraTetya.startService) {
+                             window.DobraTetya.startService({ role: 'nanny', geo_mode: 'working_hours', geo_interval: 300, user_id: document.body.dataset.uid || '0', notification_text: 'Ожидание новых заказов...' });
+                         } else if (window.DobraTetya.stopService) {

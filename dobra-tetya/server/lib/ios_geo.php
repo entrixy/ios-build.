@@ -1,0 +1,114 @@
+<?php
+/** Cookie-authenticated iOS geo. No bootstrap, notifications or production DB in tests. */
+function ios_geo_schedule_open(array $nanny, int $now): bool
+{
+    $zones = ['msk'=>'Europe/Moscow', 'spb'=>'Europe/Moscow', 'kzn'=>'Europe/Moscow',
+              'ekb'=>'Asia/Yekaterinburg', 'vld'=>'Asia/Vladivostok'];
+    $zone = $zones[$nanny['city'] ?? ''] ?? null;
+    if (!$zone) return false;
+    $schedule = json_decode((string)($nanny['working_schedule'] ?? ''), true);
+    if (!is_array($schedule) || !$schedule) return false;
+    $local = (new DateTimeImmutable('@'.$now))->setTimezone(new DateTimeZone($zone));
+    $slots = $schedule[(int)$local->format('N')] ?? [];
+    if (!is_array($slots)) return false;
+    foreach ($slots as $slot) {
+        if (!is_array($slot)) continue;
+        $from = $slot['from'] ?? ''; $to = $slot['to'] ?? '';
+        if (!is_string($from) || !is_string($to)
+            || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $from)
+            || !preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/D', $to) || $from >= $to) continue;
+        $time = $local->format('H:i');
+        if ($time >= $from && $time < $to) return true;
+    }
+    return false;
+}
+
+function ios_geo_point_valid(array $point, int $now): bool
+{
+    foreach (['lat','lng','accuracy','timestamp'] as $key) {
+        if (!isset($point[$key]) || (!is_int($point[$key]) && !is_float($point[$key]))
+            || !is_finite((float)$point[$key])) return false;
+    }
+    $speed = $point['speed'] ?? 0;
+    return (is_int($speed) || is_float($speed)) && is_finite((float)$speed) && $speed >= 0 && $speed <= 120
+        && abs($point['lat']) <= 90 && abs($point['lng']) <= 180
+        && !(abs($point['lat']) < 0.0001 && abs($point['lng']) < 0.0001)
+        && $point['accuracy'] >= 0 && $point['accuracy'] <= 200
+        && $point['timestamp'] >= ($now - 30) * 1000 && $point['timestamp'] <= ($now + 5) * 1000;
+}
+
+/** Explicit identity proof; neither JS uid nor admin impersonation is accepted. */
+function ios_geo_cookie_user(?array $user, array $cookies, string $secret, bool $tracking = true): bool
+{
+    if (!$user || $secret === '' || (!empty($cookies['sfuser_direct']) || !empty($cookies['ttimp']))
+        || (string)($cookies['sfuser'] ?? '') !== (string)$user['id']
+        || !in_array(($user['level'] ?? ''), ['normal', 'admin', 'god', 'editor'], true) || ($tracking && ($user['role_chosen'] ?? '') !== 'nanny')) return false;
+    return hash_equals((string)$user['pass'], (string)($cookies['sfpass'] ?? ''))
+        && hash_equals(hash('sha256', $secret.$user['login']), (string)($cookies['sfsalt'] ?? ''));
+}
+
+/** Entire authorization + write is one short transaction on the master. */
+function ios_geo_request(PDO $db, array $cookies, string $secret, array $input, int $now): array
+{
+    $action = $input['action'] ?? 'status';
+    if (!in_array($action, ['status','point'], true)) return [400, ['ok'=>false,'error'=>'action']];
+    if ($action === 'point' && !ios_geo_point_valid($input, $now)) return [400, ['ok'=>false,'error'=>'point']];
+    $uid = filter_var($cookies['sfuser'] ?? null, FILTER_VALIDATE_INT);
+    if (!$uid || $uid < 1) return [401, ['ok'=>false,'error'=>'auth']];
+    $mysql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+    $lock = $mysql ? ' FOR UPDATE' : '';
+    if ($mysql) $db->exec('/* master */ START TRANSACTION'); else $db->beginTransaction();
+    try {
+        $query = function(string $sql, array $args) use ($db) {
+            $s = $db->prepare($sql); $s->execute($args); return $s;
+        };
+        $user = $query('SELECT id,login,pass,level,role_chosen FROM `user` WHERE id=?'.$lock, [$uid])->fetch(PDO::FETCH_ASSOC);
+        if (!ios_geo_cookie_user($user ?: null, $cookies, $secret, false)) {
+            $db->rollBack(); return [401, ['ok'=>false,'error'=>'auth']];
+        }
+        if (($user['role_chosen'] ?? '') !== 'nanny') {
+            $db->rollBack();
+            return $action === 'status'
+                ? [200, ['ok'=>true,'user_id'=>(int)$uid,'role'=>(string)$user['role_chosen'],
+                         'allowed'=>false,'trip_id'=>0,'interval'=>300,'lease_seconds'=>30]]
+                : [403, ['ok'=>false,'error'=>'tracking_stopped']];
+        }
+        $nanny = $query('SELECT id,city,moderation_status,geo_tracking,working_schedule,last_geo_at
+                          FROM nanny_application WHERE user_id=? ORDER BY id DESC LIMIT 1'.$lock, [$uid])->fetch(PDO::FETCH_ASSOC);
+        if (!$nanny || !in_array($nanny['moderation_status'], ['active','approved','docs_submitted'], true)) {
+            $db->rollBack(); return [403, ['ok'=>false,'error'=>'nanny']];
+        }
+        $trips = $query("SELECT t.id FROM order_trip t JOIN `order` o ON o.id=t.order_id
+                         WHERE t.nanny_id=? AND t.status IN ('nanny_on_way','nanny_fetching','nanny_waiting','kid_in_car')
+                           AND o.status NOT IN ('cancelled','completed') ORDER BY t.id LIMIT 2".$lock, [$nanny['id']])->fetchAll(PDO::FETCH_ASSOC);
+        $trip = count($trips) === 1 ? (int)$trips[0]['id'] : 0;
+        $mode = $nanny['geo_tracking'];
+        $allowed = count($trips) <= 1 && (($mode === 'during_trip' && $trip > 0)
+            || ($mode === 'working_hours' && ios_geo_schedule_open($nanny, $now)));
+        $out = ['ok'=>true, 'role'=>'nanny', 'user_id'=>(int)$uid, 'allowed'=>$allowed, 'mode'=>$mode,
+                'trip_id'=>$trip, 'interval'=>$trip ? 10 : 300, 'lease_seconds'=>30];
+        if ($action === 'point') {
+            // Client must echo the scope it received, never redirect a delayed fix to another trip.
+            if (!$allowed || ($input['session_user_id'] ?? null) !== (int)$uid
+                || !isset($input['trip_id']) || !is_int($input['trip_id']) || $input['trip_id'] !== $trip) {
+                $db->rollBack(); return [403, ['ok'=>false,'error'=>'tracking_stopped']];
+            }
+            $last = $nanny['last_geo_at'] ? strtotime($nanny['last_geo_at']) : false;
+            if ($last !== false && $now - $last < 8) {
+                $out['stored'] = false;
+            } else {
+                $lat = round($input['lat'], 7); $lng = round($input['lng'], 7);
+                if ($trip) $query("INSERT INTO trip_geo_log (trip_id,user_id,source,lat,lng,accuracy,speed,created_at)
+                                  VALUES (?,?,'ios',?,?,?,?,CURRENT_TIMESTAMP)",
+                    [$trip,$uid,$lat,$lng,$input['accuracy'],$input['speed'] ?? 0]);
+                $query('UPDATE nanny_application SET last_lat=?,last_lng=?,last_geo_at=CURRENT_TIMESTAMP WHERE id=?',
+                    [$lat,$lng,$nanny['id']]);
+                $out['stored'] = true;
+            }
+        }
+        $db->commit(); return [200, $out];
+    } catch (Throwable $e) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $e;
+    }
+}

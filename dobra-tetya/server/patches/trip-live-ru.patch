@@ -1,0 +1,22 @@
+--- a/lib/trip_live_geo.php
++++ b/lib/trip_live_geo.php
+@@ -253,17 +253,8 @@
+ function trip_live_visible_point(int $trip_id, array $route, string $status, bool $parent): array
+ {
+     $point = trip_demo_position($trip_id) ?? trip_live_last($trip_id);
+-    $hidden = false;
+-    if ($parent && $point && in_array($status, ['scheduled', 'nanny_on_way', 'nanny_fetching'], true)) {
+-        $pickup = $route['points'][0] ?? [];
+-        $lat = (float)($pickup['lat'] ?? $pickup['coords'][0] ?? 0);
+-        $lng = (float)($pickup['lng'] ?? $pickup['coords'][1] ?? 0);
+-        if ($lat && $lng && _near_live_distance_m((float)$point['lat'], (float)$point['lng'], $lat, $lng) > 1000) {
+-            $point = null;
+-            $hidden = true;
+-        }
+-    }
+-    return ['point' => $point, 'hidden_before_pickup' => $hidden];
++    require_once __DIR__.'/trip_geo_visibility.php';
++    return trip_geo_visible_point($point, $route, $status, $parent);
+ }
+ 
+ /**

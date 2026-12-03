@@ -1,0 +1,75 @@
+import Foundation
+
+struct PushTokenResetState {
+    private(set) var required=false
+    private(set) var inFlight=false
+    mutating func requireReset() { required=true }
+    mutating func beginReset() -> Bool {
+        guard required && !inFlight else { return false }
+        inFlight=true; return true
+    }
+    mutating func complete(success: Bool) {
+        inFlight=false
+        if success { required=false }
+    }
+}
+
+enum BridgeConfiguration {
+    static func script(_ template: String, version: String, background: Bool, push: Bool) -> String {
+        template.replacingOccurrences(of:"__APP_VERSION__",with:version.filter{$0.isNumber || $0=="."})
+            .replacingOccurrences(of:"backgroundLocation: false",with:"backgroundLocation: \(background)")
+            .replacingOccurrences(of:"push: false",with:"push: \(push)")
+    }
+}
+
+// Exact, HTTPS-only origins. Never widen this to contains()/suffix checks.
+enum OriginPolicy {
+    static let primary = URL(string: "https://app.xn--80abi4blna6hcs.xn--p1ai")!
+    static let fallback = URL(string: "https://xn--80abi4blna6hcs.xn--p1ai/app")!
+    static let hosts: Set<String> = [primary.host!, fallback.host!]
+
+    static func trusted(_ url: URL?) -> Bool {
+        guard let url = url, url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased(), hosts.contains(host),
+              url.user == nil, url.password == nil,
+              url.port == nil || url.port == 443 else { return false }
+        return true
+    }
+
+    static func external(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        if scheme == "https" { return url.host != nil && url.user == nil && url.password == nil }
+        return ["tel", "mailto", "tg", "whatsapp", "viber", "yandexmaps", "yandexnavi"].contains(scheme)
+    }
+
+    static func navigationExternal(_ url: URL) -> Bool {
+        guard external(url) else { return false }
+        if ["yandexmaps","yandexnavi"].contains(url.scheme?.lowercased() ?? "") { return true }
+        let host=url.host?.lowercased() ?? ""
+        return url.scheme=="https" && ((["yandex.ru","yandex.com"].contains(host) && url.path.hasPrefix("/maps"))
+            || (["google.com","www.google.com"].contains(host) && url.path.hasPrefix("/maps"))
+            || (host=="2gis.ru" && url.path.hasPrefix("/routeSearch"))
+            || (["openstreetmap.org","www.openstreetmap.org"].contains(host) && url.path=="/directions"))
+    }
+
+    static func navigationFallback(_ url: URL) -> URL? {
+        guard url.scheme=="yandexnavi", let parts=URLComponents(url:url,resolvingAgainstBaseURL:false),
+              let latitude=parts.queryItems?.first(where:{$0.name=="lat_to"})?.value.flatMap(Double.init),
+              let longitude=parts.queryItems?.first(where:{$0.name=="lon_to"})?.value.flatMap(Double.init),
+              latitude.isFinite,longitude.isFinite,abs(latitude)<=90,abs(longitude)<=180 else { return nil }
+        var web=URLComponents(string:"https://yandex.ru/maps/")!
+        web.queryItems=[URLQueryItem(name:"rtext",value:"~\(latitude),\(longitude)"),URLQueryItem(name:"rtt",value:"auto")]
+        return web.url
+    }
+
+    static func bridgeAllowed(document: URL?, frame: URL?, mainFrame: Bool) -> Bool {
+        guard mainFrame, trusted(document), trusted(frame) else { return false }
+        return document?.host?.lowercased() == frame?.host?.lowercased()
+    }
+
+    static func isLogout(_ url: URL) -> Bool {
+        let parts = url.path.split(separator: "/")
+        return parts.contains("logout") || URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.contains(where: { $0.name == "mode" && $0.value == "logout" }) == true
+    }
+}

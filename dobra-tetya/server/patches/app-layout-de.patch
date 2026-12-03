@@ -1,0 +1,13 @@
+--- a/templates/_app_layout.php
++++ b/templates/_app_layout.php
+@@ -155,6 +155,10 @@
+         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') return;
+         if (!empty($_SERVER['HTTP_X_REQUESTED_WITH'])) return;
+         if ((int)($GLOBALS['sv_user_id'] ?? 0) <= 0) return;
++        // Native iOS trusts only the two cabinet origins. They already share auth
++        // cookies; leisure SSO must not bounce its login into an external browser.
++        // This marker skips a side effect, never authenticates or changes a role.
++        if (strpos((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 'DobraTetyaIOS/') !== false) return;
+         if (!empty($_COOKIE['tt_sync3']) || isset($_GET['nb'])) return;
+ 
+         $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
