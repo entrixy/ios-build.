@@ -5,6 +5,7 @@ import EntrixyCore
 /// action row, all inside one card. No nested buttons or separate camera page.
 struct ObjectControlCard<MainLabel: View>: View {
     @EnvironmentObject private var app: AppModel
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var automation: AutomationCoordinator
     let entry: CatalogObject
     let accessibilityText: String
@@ -37,7 +38,7 @@ struct ObjectControlCard<MainLabel: View>: View {
     }
     private var statusColor: Color {
         switch statusLevel {
-        case "error","danger": return AppPalette.destructive
+        case "error","danger": return AppPalette.errorSurface
         case "success": return AppPalette.selectedSurface
         case "warning": return Color(red:1,green:0.86,blue:0.64)
         default: return AppPalette.secondary
@@ -51,6 +52,7 @@ struct ObjectControlCard<MainLabel: View>: View {
         VStack(alignment:.leading,spacing:10) {
             HStack(spacing:8) {
                 Button {
+                    dismissedStatus = nil
                     AppSoundCenter.shared.play(.tap)
                     let accepted = action()
                     if !accepted { AppSoundCenter.shared.play(.error) }
@@ -81,16 +83,17 @@ struct ObjectControlCard<MainLabel: View>: View {
                         Image(systemName:"xmark").font(.system(size:12)).frame(width:28,height:28)
                     }.buttonStyle(.plain).accessibilityLabel(ProductText.string("btn_close"))
                 }.padding(.leading,12).padding(.trailing,4).padding(.vertical,6)
-                    .foregroundStyle(["error","danger"].contains(statusLevel) ? Color.white : Brand.ink)
+                    .foregroundStyle(["error","danger"].contains(statusLevel) ? Color.white : statusLevel == "warning" ? AppPalette.inkOnLight : Brand.ink)
                     .background(statusColor,in:RoundedRectangle(cornerRadius:12))
                     .accessibilityIdentifier("object-inline-status-" + entry.target.id)
                     .transition(.opacity.combined(with:.move(edge:.top)))
             }
             if cameraOpen, let camera { ObjectCameraStream(context:camera) }
         }
-        .padding(14).background(approaching ? Color(red:1,green:0.77,blue:0.36) : Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:18))
+        .padding(14).background(approaching ? AppPalette.statusAmber : Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:18))
         .animation(.easeInOut(duration:0.18),value:status)
         .onChange(of:status) { _ in dismissedStatus = nil }
+        .environment(\.colorScheme,approaching ? .light : colorScheme)
         .onAppear { updateVisibility() }
         .onChange(of:camera) { value in if value == nil { cameraOpen = false } else { updateVisibility() } }
         .onChange(of:nearby) { _ in updateVisibility() }

@@ -46,7 +46,7 @@ struct CatalogStatusAvatar: View {
         }
     }
     private func color(_ status: CatalogAvailability) -> Color {
-        switch status { case .ready: return AppPalette.statusReady; case .connecting: return .orange; case .neutral: return AppPalette.statusBlue; case .offline, .unknown: return AppPalette.statusOffline }
+        switch status { case .ready: return AppPalette.statusReady; case .connecting: return AppPalette.statusAmber; case .neutral: return AppPalette.statusBlue; case .offline, .unknown: return AppPalette.statusOffline }
     }
     private func description(_ status: CatalogAvailability) -> String {
         switch status {
@@ -88,7 +88,7 @@ struct ObjectSourceLabel: View {
         switch entry.kind { case "ble": return "wave.3.right"; case "call": return "phone"; case "webhook": return "link"; default: return "cpu" }
     }
     var body: some View {
-        Label(entry.sourceLabel, systemImage: symbol).font(AppTypography.detail).foregroundStyle(Brand.secondaryInk)
+        Label(entry.sourceLabel, systemImage: symbol).font(AppTypography.detail).foregroundStyle(Brand.ink)
     }
 }
 

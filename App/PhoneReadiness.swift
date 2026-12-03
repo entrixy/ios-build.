@@ -73,8 +73,8 @@ struct PhoneReadinessCard: View {
                     Button(ProductText.string(service.opensSettings(first,sensors:sensors) ? "ios_perm_settings" : "ios_perm_allow")) {
                         Task { await service.request(first,sensors:sensors) }
                     }.font(.caption.weight(.semibold)).buttonStyle(.plain).padding(.vertical,4).accessibilityIdentifier("phone-readiness-action")
-                }.foregroundStyle(Brand.ink).padding(12)
-                    .background(Color(red:1,green:0.91,blue:0.94),in:RoundedRectangle(cornerRadius:12))
+                }.foregroundStyle(AppPalette.inkOnLight).padding(12)
+                    .background(AppPalette.pinkSurface,in:RoundedRectangle(cornerRadius:12))
                     .padding(.horizontal,20).padding(.top,12)
             }
         }.task { await service.refresh() }

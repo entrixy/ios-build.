@@ -1053,6 +1053,22 @@ final class NavigationUITests: XCTestCase {
         app.buttons["Закрыть"].tap()
         XCTAssertTrue(app.buttons["owner-object-automation"].waitForExistence(timeout: 10))
     }
+    func testUnavailableSocketErrorStaysInsideItsCardAndReappearsAfterClosing() {
+        let app = launch("owner-device-objects")
+        app.buttons["main-tab-control"].tap()
+        let card = app.buttons.matching(NSPredicate(format:"label BEGINSWITH %@","Ворота во двор")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout:10)); card.tap()
+        let text = app.staticTexts["Нет соединения"]
+        XCTAssertTrue(text.waitForExistence(timeout:5))
+        XCTAssertGreaterThan(text.frame.minY,card.frame.maxY)
+        reviewCapture("object-connection-error",settledBy:card)
+        // The close action affects this card only. Retrying an unavailable tap
+        // must reopen the status and must never manufacture an opening result.
+        let close = app.buttons["Закрыть"]
+        XCTAssertTrue(close.exists); close.tap()
+        XCTAssertFalse(text.exists)
+        card.tap(); XCTAssertTrue(text.waitForExistence(timeout:5))
+    }
     func testWebhookCopyAcknowledgesPasteboardAndServerModeKeepsSaveAvailable() {
         let app = launch("owner-expanded")
         app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","object-edit-owner:")).firstMatch.tap()

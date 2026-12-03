@@ -72,6 +72,12 @@ enum AppTypography {
 }
 
 enum AppPalette {
+    // These surfaces deliberately stay light in both themes; use fixed ink.
+    static let statusAmber = Color(red:245/255,green:158/255,blue:11/255) // Android WarnAmber
+    static let pinkSurface = Color(red:1,green:0.91,blue:0.94)
+    static let inkOnLight = Color(red:27/255,green:29/255,blue:59/255)
+    static let errorSurface = Color(red:186/255,green:26/255,blue:26/255)
+
     static let destructive = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 1, green: 0.40, blue: 0.36, alpha: 1) : UIColor(red: 186/255, green: 26/255, blue: 26/255, alpha: 1) })
     static let secondary = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.23, alpha: 1) : UIColor(red: 226/255, green: 227/255, blue: 237/255, alpha: 1) })
     static let disabledSurface = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white:0.16,alpha:1) : UIColor(red:0.94,green:0.94,blue:0.95,alpha:1) })
@@ -168,8 +174,8 @@ struct SquareIconActionStyle: ButtonStyle {
     func makeBody(configuration:Configuration) -> some View {
         let danger=destructive || configuration.role == .destructive
         return configuration.label.frame(width:DesignMetrics.iconActionSize,height:DesignMetrics.iconActionSize)
-            .foregroundStyle(enabled ? (danger ? AppPalette.destructive : Brand.ink) : AppPalette.disabledText)
-            .background(enabled ? (danger ? Color(red:1,green:0.91,blue:0.94) : AppPalette.secondary) : AppPalette.disabledSurface,in:RoundedRectangle(cornerRadius:12))
+            .foregroundStyle(enabled ? (danger ? AppPalette.errorSurface : Brand.ink) : AppPalette.disabledText)
+            .background(enabled ? (danger ? AppPalette.pinkSurface : AppPalette.secondary) : AppPalette.disabledSurface,in:RoundedRectangle(cornerRadius:12))
             .contentShape(RoundedRectangle(cornerRadius:12))
             .opacity(configuration.isPressed && enabled ? 0.85 : 1)
     }
