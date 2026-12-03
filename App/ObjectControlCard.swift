@@ -145,6 +145,5 @@ struct ObjectControlMetadata: View {
                     .accessibilityIdentifier("object-distance-" + entry.target.id)
             }
         }
-        .accessibilityIdentifier("object-metadata-" + entry.target.id)
     }
 }

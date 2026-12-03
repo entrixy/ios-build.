@@ -68,8 +68,8 @@ final class NavigationUITests: XCTestCase {
     func testControlGEODistanceSharesTheSourceRowBelowTheName() {
         let app = launch("owner-objects",extraArguments:["--ui-geo-card"])
         app.buttons["main-tab-control"].tap()
-        let source = app.descendants(matching:.any).matching(NSPredicate(format:"identifier BEGINSWITH %@","object-source-")).firstMatch
-        let distance = app.descendants(matching:.any).matching(NSPredicate(format:"identifier BEGINSWITH %@","object-distance-")).firstMatch
+        let source = app.staticTexts.matching(NSPredicate(format:"identifier BEGINSWITH %@","object-source-")).firstMatch
+        let distance = app.staticTexts.matching(NSPredicate(format:"identifier BEGINSWITH %@","object-distance-")).firstMatch
         XCTAssertTrue(source.waitForExistence(timeout:10)); XCTAssertTrue(distance.waitForExistence(timeout:10))
         let title = app.staticTexts["Ворота во двор"]
         XCTAssertTrue(title.exists)
