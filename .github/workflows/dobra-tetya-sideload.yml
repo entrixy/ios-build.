@@ -42,9 +42,15 @@ jobs:
           mkdir -p .local-checks
           swiftc ios/Runner/Native/OriginPolicy.swift native_tests/main.swift -o .local-checks/origin-tests
           .local-checks/origin-tests
-          flutter build ios --simulator --debug
-          python3 scripts/test_simulators.py
-          python3 scripts/build_sideload_ipa.py
+      - name: Compile simulator application
+        shell: bash
+        run: flutter build ios --simulator --debug
+      - name: Native tests on four device sizes
+        shell: bash
+        run: python3 scripts/test_simulators.py
+      - name: Build and verify iPhone IPA
+        shell: bash
+        run: python3 scripts/build_sideload_ipa.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: iphone-sideload-1.1.44-50

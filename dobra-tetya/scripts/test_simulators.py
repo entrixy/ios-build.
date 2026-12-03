@@ -21,7 +21,12 @@ if __name__ == '__main__':
     candidates = [r for r in runtimes if r.get('isAvailable') and '.iOS-' in r['identifier']]
     if not candidates:
         raise SystemExit('No available iOS runtime; install one before running QA.')
-    runtime = sorted(candidates, key=lambda r: tuple(map(int, r['version'].split('.'))))[-1]
+    sdk = output('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version')
+    matching = [r for r in candidates if r['version'] == sdk or r['version'].startswith(sdk + '.')]
+    if not matching:
+        raise SystemExit('No installed simulator runtime matching active SDK ' + sdk)
+    runtime = matching[0]
+    print('Simulator SDK/runtime:', sdk, runtime['identifier'], flush=True)
     Path('.local-checks/logs').mkdir(parents=True, exist_ok=True)
     # Ad-hoc simulator identity only. No Apple membership/profile or distribution key.
     entitlements = Path('.local-checks/simulator.entitlements').resolve()
@@ -47,11 +52,28 @@ if __name__ == '__main__':
         'CODE_SIGNING_ALLOWED=YES', 'CODE_SIGN_IDENTITY=-', 'CODE_SIGN_STYLE=Manual',
         'DEVELOPMENT_TEAM=', 'PROVISIONING_PROFILE_SPECIFIER=', 'CODE_SIGNING_REQUIRED=NO',
         'CODE_SIGN_ENTITLEMENTS=' + str(entitlements), '-quiet', 'build-for-testing', timeout=1500)
+    def create_ready_device(model, device_type):
+        # Bounded recovery is only for cold environment preparation, before tests.
+        for attempt in range(2):
+            device = output('xcrun', 'simctl', 'create', 'Tyotya-QA-' + model, device_type, runtime['identifier'])
+            try:
+                print('Preparing simulator', model, 'attempt', attempt + 1, flush=True)
+                run('xcrun', 'simctl', 'boot', device)
+                run('xcrun', 'simctl', 'bootstatus', device, '-b', timeout=600)
+                return device
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                subprocess.run(['xcrun','simctl','shutdown',device],check=False)
+                subprocess.run(['xcrun','simctl','delete',device],check=False)
+                if attempt == 1:
+                    raise
+                import os
+                if os.environ.get('GITHUB_ACTIONS') == 'true':
+                    # Exclusively owned disposable CI VM, never a developer's Mac.
+                    subprocess.run(['killall','-9','com.apple.CoreSimulator.CoreSimulatorService'],check=False)
+
     for model, device_type in devices:
-        udid = output('xcrun', 'simctl', 'create', 'Tyotya-QA-' + model, device_type, runtime['identifier'])
+        udid = create_ready_device(model, device_type)
         try:
-            run('xcrun', 'simctl', 'boot', udid)
-            run('xcrun', 'simctl', 'bootstatus', udid, '-b', timeout=240)
             run('xcrun', 'simctl', 'status_bar', udid, 'override', '--time', '9:41', '--dataNetwork', 'wifi', '--wifiMode', 'active', '--wifiBars', '3', '--batteryState', 'charged', '--batteryLevel', '100')
             run('xcodebuild', '-workspace', 'ios/Runner.xcworkspace', '-scheme', 'Runner',
                 '-configuration', 'Debug', '-destination', 'platform=iOS Simulator,id=' + udid,
