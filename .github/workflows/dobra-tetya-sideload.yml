@@ -48,6 +48,9 @@ jobs:
           mkdir -p .local-checks
           swiftc ios/Runner/Native/OriginPolicy.swift native_tests/main.swift -o .local-checks/origin-tests
           .local-checks/origin-tests
+      - name: Prepare healthy simulator before compilation
+        shell: bash
+        run: python3 scripts/test_simulators.py --prepare-only
       - name: Compile simulator application
         shell: bash
         run: flutter build ios --simulator --debug
@@ -66,6 +69,10 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+      - name: Clean up job-owned prepared simulator
+        if: always()
+        shell: bash
+        run: python3 scripts/test_simulators.py --cleanup-prepared
       - name: Save native verification evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

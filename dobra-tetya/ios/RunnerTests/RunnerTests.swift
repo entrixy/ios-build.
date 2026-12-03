@@ -93,8 +93,14 @@ extension RunnerTests {
     try XCTUnwrap(launchImage.pngData()).write(to:directory.appendingPathComponent("00-launch-storyboard.png"))
     workspace.showNativeSettingsForTests()
     let displayed=expectation(description:"native settings displayed")
-    DispatchQueue.main.asyncAfter(deadline:.now()+1) { displayed.fulfill() }
-    wait(for:[displayed],timeout:5)
+    let settingsTimer=Timer.scheduledTimer(withTimeInterval:0.1,repeats:true) { timer in
+      var top=window.rootViewController
+      while let next=top?.presentedViewController { top=next }
+      if let alert=top as? UIAlertController,alert.title=="Настройки приложения",
+         alert.view.window != nil,!alert.isBeingPresented { timer.invalidate();displayed.fulfill() }
+    }
+    defer { settingsTimer.invalidate() }
+    wait(for:[displayed],timeout:30)
     try capture("02-native-settings")
     var controller=window.rootViewController
     while let next=controller?.presentedViewController { controller=next }
@@ -280,7 +286,15 @@ extension RunnerTests {
       config.userContentController.add(probe, name: "testProbe")
       config.userContentController.addUserScript(WKUserScript(source: script,
           injectionTime: .atDocumentStart, forMainFrameOnly: true))
-      let web = WKWebView(frame: .zero, configuration: config)
+      let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+      let window = try XCTUnwrap(scene.windows.first(where: { $0.isKeyWindow }))
+      let host = try XCTUnwrap(window.rootViewController?.view)
+      let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 480), configuration: config)
+      host.addSubview(web) // A visible main-frame fixture, not a throttled zero-size web view.
+      defer {
+        web.stopLoading(); web.removeFromSuperview()
+        config.userContentController.removeScriptMessageHandler(forName: "testProbe")
+      }
       web.loadHTMLString("""
         <html><body><script>
         document.addEventListener('DOMContentLoaded', function () {
@@ -289,9 +303,7 @@ extension RunnerTests {
         });
         </script></body></html>
         """, baseURL: origin)
-      wait(for: [ready], timeout: 15)
-      web.stopLoading()
-      config.userContentController.removeScriptMessageHandler(forName: "testProbe")
+      wait(for: [ready], timeout: 60)
     }
   }
 }
