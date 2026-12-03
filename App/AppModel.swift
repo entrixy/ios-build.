@@ -171,7 +171,6 @@ final class AppModel: ObservableObject {
     private var watchers: [String: Task<Void, Never>] = [:]
     private var generations: [String: UUID] = [:]
     private var foreground = true
-    private var backgroundStatusSessions = false
     var isForeground: Bool { foreground }
     var storageAllowsAutomation: Bool { storageReady && pendingRestore == nil }
     var backgroundMonitoring = false
@@ -2070,7 +2069,7 @@ final class AppModel: ObservableObject {
         guard storageReady, !localDataErased else { return }
         if backgroundMonitoring { stopBackgroundCommand() }
         backgroundMonitoring = false; backgroundActionScope = nil
-        foreground = true; backgroundStatusSessions = false
+        foreground = true
         scheduleOwnerSettingsRefresh()
         automation.resume()
         if ownerBusy && busy { return }
@@ -2084,7 +2083,7 @@ final class AppModel: ObservableObject {
         delegationInbox.resume()
     }
 
-    func suspend(preserveAutomation: Bool = false, preserveServerConnections: Bool = false) {
+    func suspend(preserveAutomation: Bool = false, preserveOwnerConnections: Bool = false) {
         backupRestoreGeneration = UUID()
         ownerRecovery.pause()
         backgroundMonitoring = false; backgroundActionScope = nil
@@ -2101,12 +2100,12 @@ final class AppModel: ObservableObject {
         automaticPermits.removeAll()
         ownerSettingsTask?.cancel(); ownerSettingsTask = nil; ownerSettingsTaskGeneration = nil
         delegationInbox.suspend()
-        if preserveServerConnections { ownerControl.pauseForBackground() }
+        if preserveOwnerConnections { ownerControl.pauseForBackground() }
         else { ownerControl.suspend() }
-        pauseGuestSessions(preserveConnections:preserveServerConnections)
+        pauseGuestSessions()
     }
 
-    private func pauseGuestSessions(preserveConnections: Bool = false) {
+    private func pauseGuestSessions() {
         blePairing.suspend()
         bleControl.suspend()
         bleGuestControl.suspend()
@@ -2115,14 +2114,13 @@ final class AppModel: ObservableObject {
         authorizedIntent = nil; activeOwnerAction = nil
         foreground = false
         resumeRequested = false
-        backgroundStatusSessions = preserveConnections
-        if !preserveConnections {
-            for id in Array(actionLinks.keys) { stopActions(id) }
-            generations.removeAll()
-            watchers.values.forEach { $0.cancel() }
-            watchers.removeAll()
-            for key in Array(connections.keys) where connections[key] != .unavailable { connections[key] = .offline }
-        }
+        // Received keys do not turn this phone into an owner service. Guest
+        // connections are reopened for visible use or one bounded GEO command.
+        for id in Array(actionLinks.keys) { stopActions(id) }
+        generations.removeAll()
+        watchers.values.forEach { $0.cancel() }
+        watchers.removeAll()
+        for key in Array(connections.keys) where connections[key] != .unavailable { connections[key] = .offline }
     }
 
     func connection(for id: String) -> GuestConnection { connections[id] ?? .offline }
@@ -2278,11 +2276,7 @@ final class AppModel: ObservableObject {
             var bundle = initialBundle
             var bound = bindingVerified
             var delay: UInt64 = 1
-            while !Task.isCancelled && (self.foreground || self.backgroundStatusSessions || self.backgroundRelayGuestAllowed(entry.id)) && self.generations[entry.id] == generation {
-                if !self.foreground && !self.backgroundRelayGuestAllowed(entry.id) {
-                    do { try await Task.sleep(nanoseconds:1_000_000_000) } catch { return }
-                    continue
-                }
+            while !Task.isCancelled && (self.foreground || self.backgroundRelayGuestAllowed(entry.id)) && self.generations[entry.id] == generation {
                 do {
                     self.connections[entry.id] = .connecting
                     let fingerprint = GuestCrypto.hash(self.identity + Data(entry.invite.server.utf8))
@@ -2290,7 +2284,7 @@ final class AppModel: ObservableObject {
                         if !bound { try await self.api.bind(invite: entry.invite, fingerprint: fingerprint); bound = true }
                         bundle = try await self.api.bundle(invite: entry.invite, fingerprint: fingerprint)
                     }
-                    guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation,
+                    guard !Task.isCancelled, (self.foreground || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation,
                           let currentBundle = bundle else { return }
                     try self.rememberGuestNetworkRestrictions(bundle:currentBundle,id:entry.id)
                     guard self.foreground || self.backgroundRelayGuestAllowed(entry.id) else { continue }
@@ -2314,7 +2308,7 @@ final class AppModel: ObservableObject {
                         if self.actionLinks[entry.id] === actionLink { self.stopActions(entry.id) }
                     }
                     for try await frame in live.frames {
-                        guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation else { return }
+                        guard !Task.isCancelled, (self.foreground || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation else { return }
                         let event = try GuestEvent.decode(frame)
                         switch event {
                         case .snapshot(let data, let paused):
@@ -2376,7 +2370,7 @@ final class AppModel: ObservableObject {
                         }
                     }
                 } catch {
-                    guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation else { return }
+                    guard !Task.isCancelled, (self.foreground || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation else { return }
                     let code = (error as? GuestAPI.Failure)?.code ?? (error is KeychainStore.Failure ? "storage_error" : "connection_failed")
                     self.syncFailure = self.safeDiagnosticCode(code)
                     if self.stopForNativePolicyRefusal(guestID:entry.id,reason:code) { return }
@@ -2393,7 +2387,7 @@ final class AppModel: ObservableObject {
                     // A read connection may reconnect; no actions are queued or replayed.
                     bundle = nil
                 }
-                guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation else { return }
+                guard !Task.isCancelled, (self.foreground || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation else { return }
                 self.connections[entry.id] = .offline
                 self.writePreviewStatus()
                 do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) } catch { return }
@@ -3655,6 +3649,14 @@ extension AppModel {
 // A real location wake may establish ONE scoped read connection before its
 // separately authorized command. It never grants settings/manual access.
 extension AppModel {
+    func finishBackgroundGuestSession(_ id:String) {
+        guard !foreground else { return }
+        generations.removeValue(forKey:id)
+        watchers.removeValue(forKey:id)?.cancel()
+        stopActions(id)
+        if connections[id] != .unavailable { connections[id] = .offline }
+    }
+
     func prepareBackgroundRelay(_ entry:CatalogObject,scopeID:UUID) async -> Bool {
         guard backgroundActionScope?.id == scopeID, backgroundRelayAllowed(entry.target),
               !Task.isCancelled, await prepareServerRouting() else { return false }

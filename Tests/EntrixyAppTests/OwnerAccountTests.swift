@@ -645,14 +645,23 @@ final class OwnerAccountTests: XCTestCase {
         XCTAssertEqual(channel.writes.count,1); XCTAssertTrue(app.automaticPermits.isEmpty)
     }
 
-    @MainActor func testBackgroundRetainsAuthenticatedStatusWithoutAllowingPhysicalCommand() async throws {
+    @MainActor func testMixedRolesKeepOwnerSocketAndCloseGuestSocketOnBackground() async throws {
         let storage = OwnerMemoryStorage(), api = RecordingOwnerAPI()
+        let invite = try GuestInvite.parse("https://example.invalid/key#AAECAwQFBgcICQoLDA0ODxAREhMUFRYX" + String(repeating:"A",count:43))
+        let guest = SavedGuest(invite:invite)
+        storage.state = SavedState(identity:Data(repeating:81,count:32),guests:[guest])
         let model = AppModel(storage:storage,ownerAPI:api)
         _ = await model.addOwner(server:"owner.invalid",accessCode:"")
         let channel = RecordingOwnerChannel(); api.liveChannel = channel
         model.ownerControl.resume(); defer { model.ownerControl.suspend() }
         try await waitForOwner { model.ownerControl.readyForTap(server:"owner.invalid") }
+        let guestChannel = RecordingOwnerChannel()
+        try model.attachTestController(guestChannel,guestID:guest.id,bundle:Data(#"{"obj_keys":{},"templates":{}}"#.utf8),snapshot:Data(#"{"type":"guest_ok","mode":"on","numbers":[]}"#.utf8))
+        XCTAssertEqual(model.connection(for:guest.id),.connected)
         model.enterBackground()
+        XCTAssertEqual(guestChannel.closeCount,1)
+        XCTAssertEqual(model.connection(for:guest.id),.offline)
+        XCTAssertEqual(storage.state?.guests.first?.invite,invite)
         XCTAssertEqual(model.ownerControl.connections["owner.invalid"],.connected)
         XCTAssertFalse(model.canManageGuestAccess)
         XCTAssertFalse(model.ownerControl.readyForTap(server:"owner.invalid"))

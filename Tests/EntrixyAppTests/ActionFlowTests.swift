@@ -22,6 +22,13 @@ final class ActionFlowTests: XCTestCase {
         let store = KeychainStore(service: service)
         try store.save(SavedState(identity: Data(repeating: 53, count: 32), guests: [guest]))
         let model = AppModel(storage: store)
+        let (bundle,snapshot) = try controllerMaterial(template:template,welcome:welcome)
+        let controller = RecordingController()
+        try model.attachTestController(controller, guestID: guest.id, bundle: bundle, snapshot: snapshot)
+        try await model.receiveTestController(Data(#"{"type":"devices_online","device_ids":[9]}"#.utf8), guestID: guest.id)
+        return (model, controller, guest, try XCTUnwrap(model.guests.first?.objects.first))
+    }
+    private func controllerMaterial(template:[String:Any],welcome:String? = nil) throws -> (Data,Data) {
         let key = Data(repeating: 8, count: 32)
         var bundle: [String: Any] = ["obj_keys": ["7": GuestCrypto.base64URL(key)], "templates": ["7": template],
             "sock": ["7": ["guest_id": 513, "token": Data([1, 2, 1]).base64EncodedString(),
@@ -29,10 +36,7 @@ final class ActionFlowTests: XCTestCase {
         if let welcome { bundle["welcome"] = welcome }
         let cipher = try GuestCrypto.encrypt(key: key, plaintext: JSONSerialization.data(withJSONObject: ["label": "Тестовый контроллер"]))
         let snapshot = try JSONSerialization.data(withJSONObject: ["type": "guest_ok", "mode": "on", "numbers": [["id": 7, "type": "device", "device_id": 9, "data_cipher": cipher]]])
-        let controller = RecordingController()
-        try model.attachTestController(controller, guestID: guest.id, bundle: JSONSerialization.data(withJSONObject: bundle), snapshot: snapshot)
-        try await model.receiveTestController(Data(#"{"type":"devices_online","device_ids":[9]}"#.utf8), guestID: guest.id)
-        return (model, controller, guest, try XCTUnwrap(model.guests.first?.objects.first))
+        return (try JSONSerialization.data(withJSONObject:bundle),snapshot)
     }
     @MainActor func testOwnerWelcomeComesFromAuthenticatedBundleAndSurvivesRelaunchWithoutCommands() async throws {
         let message = "Въезд со двора. https://entrixy.com/"
@@ -98,12 +102,17 @@ final class ActionFlowTests: XCTestCase {
     }
     @MainActor func testGuestBackgroundGEOKeepsAuthorityThroughOneChallengeAndActualResult() async throws {
         let (_,fields,_) = try backgroundRoute()
-        let (app,controller,guest,object) = try await fixture(template:fields)
+        let (app,foregroundController,guest,object) = try await fixture(template:fields)
         defer { app.suspend() }
         app.enterBackground()
         let entry = CatalogObject.received(app.guests[0],object)
         let (_,_,proof) = try backgroundRoute()
         let scope = try XCTUnwrap(app.beginBackgroundAutomatic(entry,readiness:proof,duration:20))
+        XCTAssertTrue(foregroundController.closed,"A received key must not keep an idle background connection")
+        let controller = RecordingController()
+        let (bundle,snapshot) = try controllerMaterial(template:fields)
+        try app.attachTestController(controller,guestID:guest.id,bundle:bundle,snapshot:snapshot)
+        try await app.receiveTestController(Data(#"{"type":"devices_online","device_ids":[9]}"#.utf8),guestID:guest.id)
         let prepared = await app.prepareBackgroundRelay(entry,scopeID:scope); XCTAssertTrue(prepared)
         XCTAssertNil(app.actionIntent(guestID:guest.id,object:object))
         let dispatch = Task { @MainActor in await app.performAutomaticAction(entry,readiness:proof) }
@@ -121,9 +130,26 @@ final class ActionFlowTests: XCTestCase {
         XCTAssertEqual(app.journal.count,1); XCTAssertEqual(app.journal.first?.who,ProductText.string("journal_who_geo"))
         XCTAssertEqual(app.journal.first?.result,"Actual background guest result")
         app.endBackgroundAutomatic(scope)
+        XCTAssertTrue(controller.closed,"The temporary guest connection must end with the GEO window")
+        XCTAssertEqual(app.connection(for:guest.id),.offline)
         XCTAssertTrue(app.automaticPermits.isEmpty); XCTAssertFalse(app.canManageGuestAccess)
     }
-    @MainActor func testManualChallengeArrivingAfterBackgroundCannotUseRetainedReadConnection() async throws {
+    @MainActor func testGuestWithoutGEOClosesIdleSocketAndKeepsKeyOnBackground() async throws {
+        let (app,controller,guest,_) = try await fixture()
+        defer { app.suspend() }
+        let before = try XCTUnwrap(KeychainStore(service:service).load())
+        app.enterBackground()
+        XCTAssertTrue(controller.closed)
+        XCTAssertEqual(app.connection(for:guest.id),.offline)
+        XCTAssertNil(app.backgroundActionScope)
+        XCTAssertTrue(controller.sent.isEmpty); XCTAssertTrue(app.journal.isEmpty)
+        let after = try XCTUnwrap(KeychainStore(service:service).load())
+        XCTAssertEqual(after.identity,before.identity)
+        XCTAssertEqual(after.guests.first?.invite,before.guests.first?.invite)
+        XCTAssertEqual(app.guests.first?.objects,before.guests.first?.objects)
+    }
+
+    @MainActor func testGuestBackgroundClosesConnectionAndLateManualChallengeCannotSign() async throws {
         let (app,controller,guest,object) = try await fixture()
         defer { app.suspend() }
         let intent = try XCTUnwrap(app.actionIntent(guestID:guest.id,object:object))
@@ -133,7 +159,7 @@ final class ActionFlowTests: XCTestCase {
         try await app.receiveTestController(challenge,guestID:guest.id)
         XCTAssertEqual(controller.sent.count,1)
         XCTAssertEqual(app.journal.count,1); XCTAssertEqual(app.journal.first?.result,"Результат не получен")
-        XCTAssertFalse(controller.closed,"Status reads remain connected while a late command is rejected")
+        XCTAssertTrue(controller.closed,"A guest does not retain an owner-style background service")
         XCTAssertFalse(app.canManageGuestAccess)
     }
 

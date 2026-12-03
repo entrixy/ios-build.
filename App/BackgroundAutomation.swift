@@ -120,7 +120,11 @@ extension AppModel {
     }
     func endBackgroundAutomatic(_ id: UUID? = nil) {
         guard id == nil || backgroundActionScope?.id == id else { return }
+        let completed = backgroundActionScope
         backgroundActionScope = nil
+        if let completed, case let .received(guestID,_) = completed.target {
+            finishBackgroundGuestSession(guestID)
+        }
     }
     func stopBackgroundCommand() {
         endBackgroundAutomatic()
@@ -136,7 +140,7 @@ extension AppModel {
             guard let context = try? automationContext(.object(entry.target)) else { return false }
             return context.template.geoEnabled || (context.isBLE && context.template.bleEnabled)
         }
-        suspend(preserveAutomation:eligible,preserveServerConnections:true)
+        suspend(preserveAutomation:eligible,preserveOwnerConnections:true)
         backgroundMonitoring = eligible
         if eligible { automation.enterBackground() }
     }
