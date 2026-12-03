@@ -35,6 +35,7 @@ private final class RecordingOwnerAPI: OwnerTransport {
     var syncHook: (() throws -> Void)?
     var beforeRegister: (() -> Void)?
     var beforeSync: (() -> Void)?
+    var syncWait: (() async -> Void)?
     let credentials = try! OwnerCredentials(deviceID: String(repeating: "a", count: 32), deviceSecret: String(repeating: "b", count: 64))
     func register(server: String, accessCode: String) async throws -> OwnerCredentials {
         registrations += 1
@@ -45,6 +46,7 @@ private final class RecordingOwnerAPI: OwnerTransport {
     func sync(server: String, credentials: OwnerCredentials, fingerprint: String) async throws -> Data {
         syncs += 1
         beforeSync?()
+        await syncWait?()
         XCTAssertEqual(credentials, self.credentials)
         XCTAssertEqual(fingerprint.count, 64)
         try syncHook?()
@@ -672,6 +674,11 @@ final class OwnerAccountTests: XCTestCase {
         XCTAssertEqual(channel.closeCount,0,"Ending a background automation window must retain the status socket")
         XCTAssertFalse(model.ownerControl.readyForTap(server:"owner.invalid"))
         XCTAssertTrue(channel.writes.isEmpty)
+        let syncs = api.syncs
+        channel.emit(["type":"key_created"])
+        try await waitForOwner { api.syncs > syncs && !model.ownerBusy }
+        XCTAssertFalse(model.canManageGuestAccess)
+        XCTAssertEqual(channel.closeCount,0)
     }
 
     @MainActor func testRestoredObjectEditorRequiresFreshRevisionBeforeServerModeChange() async throws {
@@ -1161,7 +1168,7 @@ extension OwnerAccountTests {
 
     @MainActor private func pendingPhoneFixture(preference:OwnerCallPreference = OwnerCallPreference(),
         clock:@escaping @MainActor () -> Date = { Date() },busy:@escaping @MainActor () -> Bool = { false },
-        handoff:Bool = true) async throws -> (model:AppModel,control:OwnerControlModel,channel:RecordingOwnerChannel,api:RecordingOwnerAPI,frame:[String:Any],calls:() -> Int) {
+        handoff:Bool = true,notices:RecordingPhoneNotices? = nil) async throws -> (model:AppModel,control:OwnerControlModel,channel:RecordingOwnerChannel,api:RecordingOwnerAPI,frame:[String:Any],calls:() -> Int) {
         let api = RecordingOwnerAPI()
         let model = AppModel(storage:OwnerMemoryStorage(),ownerAPI:api)
         _ = await model.addOwner(server:"owner.invalid",accessCode:"")
@@ -1173,10 +1180,68 @@ extension OwnerAccountTests {
         let press = (try JSONSerialization.jsonObject(with:signed) as! [String:Any])["press"]!
         let channel = RecordingOwnerChannel(); api.liveChannel = channel
         var calls = 0
-        let control = OwnerControlModel(app:model,dialer:{ _ in calls += 1; return handoff },notices:RecordingPhoneNotices(),phoneBusy:busy,clock:clock)
+        let control = OwnerControlModel(app:model,dialer:{ _ in calls += 1; return handoff },notices:notices ?? RecordingPhoneNotices(),phoneBusy:busy,clock:clock)
         control.resume(); try await waitForOwner { control.connections[owner.server] == .connected }
         return (model,control,channel,api,["type":"do_call","call_id":"explicit-call","number_id":7,"user_key_id":17,"press":press],{ calls })
     }
+    @MainActor func testBackgroundOwnerReceivesSignedRequestAndNotifiesWithoutDialingUntilExplicitApproval() async throws {
+        let notices = RecordingPhoneNotices()
+        let f = try await pendingPhoneFixture(notices:notices)
+        defer { f.model.suspend(); f.control.suspend() }
+        f.model.enterBackground(); f.control.pauseForBackground()
+        f.channel.emit(f.frame)
+        try await waitForOwner { f.control.phoneRequests.count == 1 && notices.shown.count == 1 }
+        let request = try XCTUnwrap(f.control.phoneRequests.first)
+        XCTAssertFalse(f.model.canManageGuestAccess)
+        await f.control.approve(request)
+        XCTAssertEqual(f.calls(),0); XCTAssertTrue(f.model.journal.isEmpty)
+        f.control.pauseForBackground()
+        XCTAssertEqual(f.control.phoneRequests.first?.id,request.id)
+        XCTAssertEqual(f.control.phoneRequests.first?.expiresAt,request.expiresAt)
+        XCTAssertEqual(notices.shown.count,1)
+        XCTAssertEqual(f.channel.closeCount,0)
+        await f.model.resume()
+        await f.control.approve(request)
+        XCTAssertEqual(f.calls(),1); XCTAssertEqual(f.model.journal.count,1)
+        XCTAssertEqual(f.model.journal.first?.result,"Передано приложению «Телефон»")
+    }
+    @MainActor func testBackgroundDoesNotRenewAnIncomingOwnerRequestsExpiry() async throws {
+        var instant = Date()
+        let notices = RecordingPhoneNotices()
+        let f = try await pendingPhoneFixture(clock:{ instant },notices:notices)
+        defer { f.model.suspend(); f.control.suspend() }
+        f.channel.emit(f.frame)
+        try await waitForOwner { f.control.phoneRequests.count == 1 }
+        let request = try XCTUnwrap(f.control.phoneRequests.first)
+        f.model.enterBackground(); f.control.pauseForBackground()
+        try await waitForOwner { notices.shown.count == 1 }
+        instant = request.expiresAt.addingTimeInterval(1)
+        await f.control.approve(request)
+        XCTAssertTrue(f.control.phoneRequests.isEmpty)
+        XCTAssertTrue(notices.removed.contains(request.id))
+        XCTAssertEqual(f.calls(),0); XCTAssertTrue(f.model.journal.isEmpty)
+        f.channel.emit(f.frame)
+        try await Task.sleep(nanoseconds:50_000_000)
+        XCTAssertTrue(f.control.phoneRequests.isEmpty,"A repeated signed press cannot become another background request")
+    }
+    @MainActor func testRequestedKeyRevocationWaitsForOwnerReadInsteadOfBeingSilentlyDiscarded() async throws {
+        let f = try await pendingPhoneFixture()
+        defer { f.model.suspend(); f.control.suspend() }
+        let key = try XCTUnwrap(f.model.owners.first?.issuedKeys?.first)
+        var release:CheckedContinuation<Void,Never>?
+        f.api.syncWait = { await withCheckedContinuation { release = $0 } }
+        let read = Task { @MainActor in await f.model.refreshOwners() }
+        try await waitForOwner { release != nil }
+        let before = f.api.keyMutations
+        let revoke = Task { @MainActor in await f.model.revokeOwnerKey(server:"owner.invalid",keyID:key.id) }
+        try await Task.sleep(nanoseconds:20_000_000)
+        XCTAssertEqual(f.api.keyMutations,before)
+        f.api.syncWait = nil; release?.resume()
+        await read.value; await revoke.value
+        XCTAssertEqual(f.api.keyMutations,before+1)
+        XCTAssertEqual(f.model.owners.first?.issuedKeys?.first?.state,.revoked)
+    }
+
     @MainActor func testExpiredGuestPhoneRequestCannotDialOrCreateHistory() async throws {
         var instant = Date()
         let f = try await pendingPhoneFixture(clock:{ instant }); defer { f.control.suspend() }

@@ -3,6 +3,12 @@ name: iPhone build and complete application checks
   push:
     branches: [ci/functional-port, ci/automation-runtime, ci/ui-review, ci/ui-review-arm, ci/native-review-arm, ci/review-batch]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner for the unchanged complete checks
+        type: choice
+        options: [macos-15-intel, macos-15]
+        default: macos-15-intel
 permissions:
   contents: read
 concurrency:
@@ -10,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   compile:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.runner || 'macos-15-intel' }}
     timeout-minutes: 240
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
@@ -52,6 +58,10 @@ jobs:
             -clonedSourcePackagesDirPath .local-checks/SourcePackages \
             -derivedDataPath .local-checks/DerivedData \
             CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build-for-testing 2>&1 | tee .local-checks/ci/debug-build.log
+      - name: Verify owner service and role regressions before the full suite
+        id: owner_service
+        if: ${{ success() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' }}
+        run: python3 scripts/test_simulator.py --use-built-tests --test EntrixyAppTests/OwnerAccountTests --test EntrixyAppTests/ActionFlowTests --test EntrixyAppTests/LiveOwnerRegistrationTests/testRealOwnerAndGuestKeyLifecycleAcrossHTTPSWebSocketRelaunchAndEncryptedBackup --test EntrixyUITests/NavigationUITests/testActualWebhookEditorContainsAndroidFieldsAndAutomationRoute --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device 2>&1 | tee .local-checks/ci/owner-service-preflight.log
       - name: Verify backup lifecycle and actual Files round trip before the full suite
         id: backup_files
         if: ${{ success() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' }}

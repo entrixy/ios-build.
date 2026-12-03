@@ -32,6 +32,7 @@ final class OwnerControlModel: ObservableObject {
     private let clock: @MainActor () -> Date
     private var requestExpiryTasks: [String:Task<Void,Never>] = [:]
     private var notifyPhoneTasks: [String: Task<Void, Never>] = [:]
+    private var notifiedPhoneRequests = Set<String>()
     private var webhookInFlight = Set<ObjectReference>()
     private var webhookTasks: [ObjectReference: Task<PhoneWebhookReply, Error>] = [:]
     private var webhookPositionTasks: [ObjectReference: Task<Void, Never>] = [:]
@@ -137,10 +138,10 @@ final class OwnerControlModel: ObservableObject {
         webhookTasks.values.forEach { $0.cancel() }
         webhookPositionTasks.values.forEach { $0.cancel() }
         webhookPositionTasks.removeAll(); webhookPositionGeneration.removeAll()
-        for (id,task) in notifyPhoneTasks { task.cancel(); notices.remove(id:id) }
-        notifyPhoneTasks.removeAll()
-        requestExpiryTasks.values.forEach { $0.cancel() }; requestExpiryTasks.removeAll()
-        phoneRequests.forEach { notices.remove(id:$0.id) }; phoneRequests.removeAll()
+        // An authenticated incoming request is not a physical command. Keep
+        // its original expiry and show it when the owner returns to the app.
+        prunePhoneRequests()
+        for request in phoneRequests { showPhoneNotice(request) }
     }
 
     func suspend() {
@@ -157,14 +158,14 @@ final class OwnerControlModel: ObservableObject {
             if let attempt = link.attempt { messages[attempt.objectID] = "Результат не получен. Автоматического повтора не будет." }
             link.attempt?.timeout?.cancel(); link.live.close()
         }
-        links.removeAll(); phoneRequests.removeAll(); positions.removeAll(); onlineDevices.removeAll()
+        links.removeAll(); phoneRequests.removeAll(); notifiedPhoneRequests.removeAll(); positions.removeAll(); onlineDevices.removeAll()
         for server in Array(connections.keys) { connections[server] = .offline }
     }
     private func startMissing() {
         guard active else { return }
         for server in Array(workers.keys) where !app.ownerAccessIsUsable(server) { removeServer(server,unavailable:app.owners.contains { $0.server == server && $0.ownershipLost == true }) }
         for owner in app.owners where !owner.registrationPending && owner.ownershipLost != true && owner.recoveryPlan == nil && workers[owner.server] == nil &&
-            (app.canManageGuestAccess || app.backgroundRelayOwnerAllowed(owner.server)) {
+            (app.canServeOwnerEvents(owner.server) || app.backgroundRelayOwnerAllowed(owner.server)) {
             let server = owner.server, generation = UUID()
             generations[server] = generation
             workers[server] = Task { [weak self] in
@@ -172,9 +173,9 @@ final class OwnerControlModel: ObservableObject {
                 while !Task.isCancelled {
                     guard let self, self.active, self.generations[server] == generation,
                           let owner = self.app.owners.first(where: { $0.server == server && $0.ownershipLost != true && $0.recoveryPlan == nil }) else { return }
-                    // Do not create reconnect loops while the OS has suspended
-                    // foreground use. resume() restores normal reconnection.
-                    if !self.app.canManageGuestAccess && !self.app.backgroundRelayOwnerAllowed(server) {
+                    // Owner service reconnects while iOS grants execution;
+                    // received guest keys use separate, bounded connections.
+                    if !self.app.canServeOwnerEvents(server) && !self.app.backgroundRelayOwnerAllowed(server) {
                         try? await Task.sleep(nanoseconds:1_000_000_000)
                         continue
                     }
@@ -297,10 +298,16 @@ final class OwnerControlModel: ObservableObject {
         if type == "confirm_expired", let callID = json["call_id"] as? String {
             for request in phoneRequests.filter({ $0.server == server && $0.callID == callID }) { removePhoneRequest(request.id) }; return
         }
+        if ["do_webhook","do_call","confirm_request"].contains(type),
+           app.owners.first(where:{ $0.server == server })?.lastSynced.map({ Date().timeIntervalSince($0) >= 100 }) ?? true {
+            await app.refreshOwners()
+        }
         if type == "do_webhook" {
             if let request = try? verifiedPhoneRequest(json, server: server, webhookOnly: true) {
-                acceptedWebhookRequests.insert(request.id)
-                Task { [weak self] in await self?.phoneWebhook(server: server, objectID: request.objectID, request: request) }
+                if app.isForeground {
+                    acceptedWebhookRequests.insert(request.id)
+                    Task { [weak self] in await self?.phoneWebhook(server: server, objectID: request.objectID, request: request) }
+                } else { enqueuePhoneRequest(request) }
             }
             return
         }
@@ -383,7 +390,7 @@ final class OwnerControlModel: ObservableObject {
     }
 
     private func verifiedPhoneRequest(_ json: [String: Any], server: String, webhookOnly: Bool = false) throws -> OwnerPhoneRequest? {
-        guard app.canManageGuestAccess, app.ownerMessages[server] == nil,
+        guard active, app.canServeOwnerEvents(server), app.ownerMessages[server] == nil,
               let owner = app.owners.first(where: { $0.server == server && $0.ownershipLost != true }),
               let synced = owner.lastSynced, Date().timeIntervalSince(synced) < 120,
               let number = json["number_id"] as? Int,
@@ -404,6 +411,7 @@ final class OwnerControlModel: ObservableObject {
     private func removePhoneRequest(_ id:String) {
         requestExpiryTasks.removeValue(forKey:id)?.cancel()
         notifyPhoneTasks.removeValue(forKey:id)?.cancel(); notices.remove(id:id)
+        notifiedPhoneRequests.remove(id)
         phoneRequests.removeAll { $0.id == id }
     }
     private func prunePhoneRequests() {
@@ -419,9 +427,13 @@ final class OwnerControlModel: ObservableObject {
     private func receivePhoneRequest(_ json: [String: Any], server: String) throws {
         prunePhoneRequests()
         guard phoneRequests.count < 4,
-              let request = try verifiedPhoneRequest(json, server: server),
-              let owner = app.owners.first(where: { $0.server == server }),
-              let object = owner.objects?.first(where: { $0.id == request.objectID }),let number = object.numberID else { return }
+              let request = try verifiedPhoneRequest(json, server: server) else { return }
+        enqueuePhoneRequest(request)
+    }
+    private func enqueuePhoneRequest(_ request:OwnerPhoneRequest) {
+        guard phoneRequests.count < 4,!phoneRequests.contains(where:{ $0.id == request.id }),
+              let owner = app.owners.first(where:{ $0.server == request.server }),
+              let object = owner.objects?.first(where:{ $0.id == request.objectID }),let number = object.numberID else { return }
         let preference = owner.callPreference(guestID:request.keyID,numberID:number)
         if object.kind == "call",preference?.reaction == "off" { Task { await decline(request) }; return }
         if object.kind == "call",phoneBusy() { Task { await callStatus(request,status:"busy") }; return }
@@ -439,15 +451,21 @@ final class OwnerControlModel: ObservableObject {
             guard let self,self.phoneRequests.contains(where:{ $0.id == request.id }) else { return }
             await self.callStatus(request,status:"awaiting_confirm")
         }
-        if object.kind == "call",preference?.reaction == "notify" {
-            let label = (try? object.metadata(masterKey:owner.masterKey)["label"] as? String) ?? ""
-            let guest = (try? owner.authorizedGuest(localID:request.keyID,numberID:number))?.label ?? ""
-            notifyPhoneTasks[request.id] = Task { [weak self] in
-                guard let self else { return }
-                _ = await self.notices.show(id:request.id,guest:guest,object:label)
-                if Task.isCancelled || !self.active || !self.phoneRequests.contains(where:{ $0.id == request.id }) { self.notices.remove(id:request.id) }
-                self.notifyPhoneTasks[request.id] = nil
-            }
+        if !app.isForeground || (object.kind == "call" && preference?.reaction == "notify") { showPhoneNotice(request) }
+    }
+    private func showPhoneNotice(_ request:OwnerPhoneRequest) {
+        guard !notifiedPhoneRequests.contains(request.id),notifyPhoneTasks[request.id] == nil,
+              let owner = app.owners.first(where:{ $0.server == request.server }),
+              let object = owner.objects?.first(where:{ $0.id == request.objectID }),let number = object.numberID else { return }
+        let label = (try? object.metadata(masterKey:owner.masterKey)["label"] as? String) ?? ""
+        let guest = (try? owner.authorizedGuest(localID:request.keyID,numberID:number))?.label ?? ""
+        notifyPhoneTasks[request.id] = Task { [weak self] in
+            guard let self else { return }
+            let posted = await notices.show(id:request.id,guest:guest,object:label)
+            if Task.isCancelled || !active || !phoneRequests.contains(where:{ $0.id == request.id }) {
+                notices.remove(id:request.id)
+            } else if posted { notifiedPhoneRequests.insert(request.id) }
+            notifyPhoneTasks[request.id] = nil
         }
     }
     private func callStatus(_ request: OwnerPhoneRequest, status: String) async {
@@ -458,7 +476,11 @@ final class OwnerControlModel: ObservableObject {
     func approve(_ request: OwnerPhoneRequest) async {
         prunePhoneRequests()
         guard let object = app.owners.first(where: { $0.server == request.server })?.objects?.first(where: { $0.id == request.objectID }) else { return }
-        if object.kind == "webhook" { await phoneWebhook(server: request.server, objectID: request.objectID, request: request) }
+        if object.kind == "webhook" {
+            guard app.canManageGuestAccess,request.expiresAt > clock(),phoneRequests.contains(where:{ $0.id == request.id }) else { return }
+            if !request.needsConfirmation { acceptedWebhookRequests.insert(request.id); removePhoneRequest(request.id) }
+            await phoneWebhook(server: request.server, objectID: request.objectID, request: request)
+        }
         else if phoneBusy() { await decline(request,status:"busy") }
         else { await dial(server: request.server, objectID: request.objectID, request: request) }
     }
@@ -538,13 +560,14 @@ final class OwnerControlModel: ObservableObject {
         if request == nil, !app.ownerManualActionAllowed(object, server: server, action: requested) { return }
         var who = app.ownerActionWho(server:server,objectID:objectID), direction: GuestAction? = requested
         if let request {
-            guard request.server == server, request.objectID == objectID,
+            guard request.server == server, request.objectID == objectID,request.expiresAt > clock(),
+                  links[server]?.authenticated == true,
                   let key = try? owner.authorizedGuest(localID: request.keyID, numberID: number) else { return }
             do { _ = try key.verifyPress(request.press,server:server,numberID:number,expectedAction:request.press["action"] as? String ?? "") }
             catch { await decline(request); return }
             if request.needsConfirmation {
                 guard phoneRequests.contains(where: { $0.id == request.id }), let link = links[server], link.authenticated else { return }
-                phoneRequests.removeAll { $0.id == request.id }
+                removePhoneRequest(request.id)
                 do { try await link.live.sendAction(JSONSerialization.data(withJSONObject: ["type": "confirm_response", "call_id": request.callID, "accept": true])) }
                 catch { return }
             } else { guard acceptedWebhookRequests.remove(request.id) != nil else { return } }

@@ -172,11 +172,13 @@ final class NavigationUITests: XCTestCase {
             // actual AX elements and resolve the current viewport after every
             // reflow instead of keeping an index into the previous hierarchy.
             let containers = app.descendants(matching:.any).matching(scrollTypes).allElementsBoundByAccessibilityElement
-            let container = containers.last { view in
+            let automationScroll = app.scrollViews["automation-editor-scroll"]
+            let scopedAutomation = element.identifier.hasPrefix("automation-") && automationScroll.exists
+            let container = scopedAutomation ? automationScroll : (containers.last { view in
                 guard view.exists else { return false }
                 let frame = view.frame
                 return frame.width >= window.width*0.75 && frame.height >= window.height*0.30
-            } ?? app
+            } ?? app)
             let viewport = container.frame.insetBy(dx:0,dy:8)
             let frame = element.exists ? element.frame : .null
             if !frame.isNull,frame.minY >= viewport.minY,frame.maxY <= viewport.maxY { return }
@@ -243,6 +245,7 @@ final class NavigationUITests: XCTestCase {
         reviewCapture("automation-time-point",settledBy:add)
         let remove = app.buttons["automation-time-delete-0"]; bringIntoView(remove,in:app); remove.tap()
         let all = app.buttons["automation-combine-all"]; bringIntoView(all,in:app); all.tap()
+        XCTAssertTrue(all.isSelected,"The actual interval mode must be selected before adding an interval")
         bringIntoView(add,in:app); add.tap()
         XCTAssertTrue(app.descendants(matching:.any).matching(identifier:"automation-time-end-0").firstMatch.waitForExistence(timeout:10))
         bringIntoView(add,in:app)

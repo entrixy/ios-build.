@@ -171,6 +171,8 @@ final class AppModel: ObservableObject {
     private var watchers: [String: Task<Void, Never>] = [:]
     private var generations: [String: UUID] = [:]
     private var foreground = true
+    private var retainedOwnerService = false
+    private var ownerReadRefreshInFlight = false
     var isForeground: Bool { foreground }
     var storageAllowsAutomation: Bool { storageReady && pendingRestore == nil }
     var backgroundMonitoring = false
@@ -408,7 +410,7 @@ final class AppModel: ObservableObject {
     }
 
     func makeOwnerLive(_ owner: OwnerAccount) throws -> OwnerLiveTransport {
-        guard storageReady, (foreground || backgroundRelayOwnerAllowed(owner.server)), owner.ownershipLost != true,
+        guard storageReady, (canServeOwnerEvents(owner.server) || backgroundRelayOwnerAllowed(owner.server)), owner.ownershipLost != true,
               owners.contains(where:{ $0.server == owner.server && $0.credentials == owner.credentials && $0.ownershipLost != true }),
               let credentials = owner.credentials else { throw GuestCrypto.Failure.invalidEnvelope }
         return try ownerAPI.live(server: owner.server, credentials: credentials, fingerprint: GuestCrypto.hash(identity + Data(owner.server.utf8)))
@@ -1356,11 +1358,19 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Read synchronization must finish before a newly requested key edit;
+    /// otherwise an authenticated socket event can silently discard that edit.
+    private func finishOwnerReadRefresh() async {
+        while ownerReadRefreshInFlight && !Task.isCancelled {
+            do { try await Task.sleep(nanoseconds:20_000_000) } catch { return }
+        }
+    }
+
     func refreshOwners() async {
-        guard storageReady, foreground, !ownerBusy else { return }
-        ownerBusy = true
-        defer { ownerBusy = false }
-        for owner in owners where !owner.registrationPending {
+        guard storageReady, (foreground || retainedOwnerService), !ownerBusy else { return }
+        ownerBusy = true; ownerReadRefreshInFlight = true
+        defer { ownerBusy = false; ownerReadRefreshInFlight = false }
+        for owner in owners where !owner.registrationPending && canServeOwnerEvents(owner.server) {
             await syncOwner(owner.server)
             await flushOwnerObjectSettings(server: owner.server)
         }
@@ -1368,6 +1378,7 @@ final class AppModel: ObservableObject {
 
     func createOwnerObject(server: String, label: String, kind: String, phone: String, url: String, secret: String, claimCode: String, registerDevice: Bool = false,
                            webhookMode: String = "server", webhookToggle: Bool = false) async -> Bool {
+        await finishOwnerReadRefresh()
         guard storageReady, !ownerBusy, let index = owners.firstIndex(where: { $0.server == server && $0.credentials != nil }) else { return false }
         ownerBusy = true
         defer { ownerBusy = false }
@@ -1385,6 +1396,7 @@ final class AppModel: ObservableObject {
     }
 
     func renameOwnerObject(server: String, objectID: UUID, label: String, preset: Int? = nil) async -> Bool {
+        await finishOwnerReadRefresh()
         guard storageReady, !ownerBusy, let index = owners.firstIndex(where: { $0.server == server }), !owners[index].isMoving(objectID),
               let offset = owners[index].objects?.firstIndex(where: { $0.id == objectID }) else { return false }
         ownerBusy = true
@@ -1399,6 +1411,7 @@ final class AppModel: ObservableObject {
     }
 
     func updateOwnerObject(server: String, objectID: UUID, draft: OwnerObjectEdit) async -> Bool {
+        await finishOwnerReadRefresh()
         guard storageReady, !ownerBusy, let index = owners.firstIndex(where: { $0.server == server }), !owners[index].isMoving(objectID),
               let offset = owners[index].objects?.firstIndex(where: { $0.id == objectID }) else { return false }
         ownerBusy = true
@@ -1528,6 +1541,7 @@ final class AppModel: ObservableObject {
     }
 
     func deleteOwnerObject(server: String, objectID: UUID) async {
+        await finishOwnerReadRefresh()
         guard storageReady, !ownerBusy, let index = owners.firstIndex(where: { $0.server == server }), !owners[index].isMoving(objectID),
               let offset = owners[index].objects?.firstIndex(where: { $0.id == objectID }),
               owners[index].objects![offset].pending == nil, owners[index].objects![offset].available != false else { return }
@@ -1687,14 +1701,14 @@ final class AppModel: ObservableObject {
         // A confirmed parent can unlock its next descendant. Five passes match
         // the protocol depth and keep this work bounded for hostile snapshots.
         for _ in 0..<5 {
-            guard canManageGuestAccess, ownerMessages[server] == nil,
+            guard canServeOwnerEvents(server), ownerMessages[server] == nil,
                   let owner = owners.first(where: { $0.server == server }) else { return }
             let pending = (owner.delegatedKeys ?? []).filter {
                 $0.state == .awaiting && !$0.sent && $0.revocationPending != true && !attempted.contains($0.id)
             }.map(\.id)
             guard !pending.isEmpty else { return }
             for id in pending {
-                guard canManageGuestAccess else { return }
+                guard canServeOwnerEvents(server) else { return }
                 attempted.insert(id)
                 await sendVerifiedDelegation(server: server, keyID: id, retry: false)
             }
@@ -1702,6 +1716,7 @@ final class AppModel: ObservableObject {
     }
 
     func approveDelegatedKey(server: String, keyID: UUID, retry: Bool = false) async {
+        await finishOwnerReadRefresh()
         guard canManageGuestAccess, !ownerBusy, !busy else { return }
         ownerBusy = true
         defer { ownerBusy = false }
@@ -1712,7 +1727,7 @@ final class AppModel: ObservableObject {
     }
 
     private func sendVerifiedDelegation(server: String, keyID: UUID, retry: Bool) async {
-        guard canManageGuestAccess,
+        guard canServeOwnerEvents(server),
               let index = owners.firstIndex(where: { $0.server == server }),
               let offset = owners[index].delegatedKeys?.firstIndex(where: { $0.id == keyID }),
               let credentials = owners[index].credentials else { return }
@@ -1738,6 +1753,7 @@ final class AppModel: ObservableObject {
         }
     }
     func revokeDelegatedKey(server: String, keyID: UUID) async {
+        await finishOwnerReadRefresh()
         guard storageReady, !ownerBusy, !busy else { return }
         ownerBusy = true
         defer { ownerBusy = false }
@@ -1777,6 +1793,7 @@ final class AppModel: ObservableObject {
         return result.sorted()
     }
     func createOwnerKey(server: String, label: String, numberIDs: [Int], welcome: String, nativeOnly: Bool, confirmation: Bool, access: [Int: KeyObjectAccess]? = nil, settings: OwnerKeyConfiguration? = nil) async -> Bool {
+        await finishOwnerReadRefresh()
         guard storageReady, !ownerBusy, let index = owners.firstIndex(where: { $0.server == server && $0.credentials != nil }) else { return false }
         ownerBusy = true
         defer { ownerBusy = false }
@@ -1799,6 +1816,7 @@ final class AppModel: ObservableObject {
 
     private func keyObjectIDs(owner: OwnerAccount, keyID: UUID) -> [Int] { owner.issuedKeys?.first(where: { $0.id == keyID })?.numberIDs ?? [] }
     func editOwnerKey(server: String, keyID: UUID, label: String, numberIDs: [Int], welcome: String, confirmation: Bool?, access: [Int: KeyObjectAccess]? = nil, settings: OwnerKeyConfiguration? = nil) async -> Bool {
+        await finishOwnerReadRefresh()
         guard storageReady, !ownerBusy, let index = owners.firstIndex(where: { $0.server == server }),
               let offset = owners[index].issuedKeys?.firstIndex(where: { $0.id == keyID }) else { return false }
         ownerBusy = true
@@ -1834,6 +1852,7 @@ final class AppModel: ObservableObject {
     }
 
     func setOwnerKeyMode(server: String, keyID: UUID, paused: Bool) async {
+        await finishOwnerReadRefresh()
         guard storageReady, !ownerBusy, let index = owners.firstIndex(where: { $0.server == server }),
               let offset = owners[index].issuedKeys?.firstIndex(where: { $0.id == keyID }),
               let key = owners[index].issuedKeys?[offset], key.keyID != nil, key.pending == nil, key.state != .revoked else { return }
@@ -1856,6 +1875,7 @@ final class AppModel: ObservableObject {
     }
 
     func revokeOwnerKey(server: String, keyID: UUID) async {
+        await finishOwnerReadRefresh()
         guard storageReady, !ownerBusy, let index = owners.firstIndex(where: { $0.server == server }),
               let offset = owners[index].issuedKeys?.firstIndex(where: { $0.id == keyID }),
               let key = owners[index].issuedKeys?[offset], key.keyID != nil, key.state != .revoked, unsavedOwnerKeys[keyID] == nil else { return }
@@ -2084,6 +2104,7 @@ final class AppModel: ObservableObject {
     }
 
     func suspend(preserveAutomation: Bool = false, preserveOwnerConnections: Bool = false) {
+        retainedOwnerService = preserveOwnerConnections
         backupRestoreGeneration = UUID()
         ownerRecovery.pause()
         backgroundMonitoring = false; backgroundActionScope = nil
@@ -3399,6 +3420,15 @@ extension AppModel {
 }
 
 extension AppModel {
+    /// Read/verify authenticated owner events without granting UI or actuation.
+    func canServeOwnerEvents(_ host:String) -> Bool {
+        storageReady && !localDataErased && pendingRestore == nil &&
+        (canManageGuestAccess || retainedOwnerService) && owners.contains {
+            $0.server == host && $0.credentials != nil && !$0.registrationPending &&
+            $0.ownershipLost != true && $0.recoveryPlan == nil
+        }
+    }
+
     func ownerAccessIsUsable(_ host: String) -> Bool {
         // A locally authenticated BLE pairing may work before server metadata
         // registration finishes. Missing HTTP credentials are not an eviction.

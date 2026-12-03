@@ -48,7 +48,8 @@ struct AutomationEditor: View {
                         if let message { Text(ProductText.systemMessage(message)).foregroundStyle(.red) }
                     }.padding(DesignMetrics.pageInset).disabled(!c.canEdit)
                 } else { Text(text("object_unavailable")).padding(DesignMetrics.pageInset) }
-            }.background(Color(uiColor: .systemGroupedBackground))
+            }.accessibilityIdentifier("automation-editor-scroll")
+                .background(Color(uiColor: .systemGroupedBackground))
                 .taskSheetTitle(title)
                 .sheetDismissFooter(text("btn_close")) { dismiss() }
                 .task {
@@ -82,8 +83,9 @@ struct AutomationEditor: View {
                             .foregroundStyle(c.template.combineMode == value ? AppPalette.selected : Brand.secondaryInk)
                         Text(text(value == "any" ? "automation_combine_any" : "automation_combine_all"))
                             .foregroundStyle(Brand.ink).frame(maxWidth: .infinity, alignment: .leading)
-                    }.padding(.vertical, 6)
+                    }.frame(minHeight:44).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityIdentifier("automation-combine-" + value)
+                    .accessibilityAddTraits(c.template.combineMode == value ? .isSelected : [])
             }
         }.padding(16).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
     }
