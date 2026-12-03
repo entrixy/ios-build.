@@ -139,3 +139,20 @@ function ios_geo_request(PDO $db, array $cookies, string $secret, array $input, 
         throw $e;
     }
 }
+
+/** Fixed diagnostic schema only. No raw device text, coordinates or cookies. */
+function ios_geo_diagnostic_line(array $input, array $authenticated): ?string
+{
+    if (empty($authenticated['ok']) || (int)($authenticated['user_id'] ?? 0) <= 0 || !is_array($input['diagnostic'] ?? null)) return null;
+    $d = $input['diagnostic'];
+    $reasons = ['idle','poor_accuracy','stale_fix','renewing','waiting_interval','no_fix','permission_denied','acquiring','network_error','server_denied','sending','sent','retrying'];
+    if (!is_string($d['reason'] ?? null) || !in_array($d['reason'], $reasons, true)) return null;
+    $out = 'ios_geo diag uid='.(int)$authenticated['user_id'].' reason='.$d['reason'];
+    foreach (['build','received','valid','sent','authorization','lastFixAge','lastSendAge','accuracy'] as $key) {
+        if (isset($d[$key]) && is_int($d[$key]) && $d[$key] >= 0 && $d[$key] <= 1000000000) $out .= ' '.$key.'='.$d[$key];
+    }
+    foreach (['tracking','background','requesting','foreground','precise','backgroundEnabled'] as $key) {
+        if (isset($d[$key]) && is_bool($d[$key])) $out .= ' '.$key.'='.(int)$d[$key];
+    }
+    return $out;
+}

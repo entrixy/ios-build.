@@ -24,6 +24,7 @@ struct GeoPolicy: Decodable {
     let trip_id: Int
     let interval: Int
     let lease_seconds: Int
+    var stored: Bool? = nil
 
     var valid: Bool {
         ok && user_id > 0 && trip_id >= 0 && (10...300).contains(interval)

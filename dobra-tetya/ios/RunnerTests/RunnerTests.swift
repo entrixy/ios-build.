@@ -5,6 +5,25 @@ import CoreLocation
 @testable import Runner
 
 final class RunnerTests: XCTestCase {
+  func testStationarySamplingDeadlineAndFailedAttemptRetry() {
+    var clock=GeoSampleSchedule()
+    XCTAssertTrue(clock.shouldProbe(now:0,interval:300))
+    clock.probed(now:0); clock.attempted(now:1)
+    XCTAssertFalse(clock.maySend(now:5,interval:300))
+    XCTAssertTrue(clock.maySend(now:11,interval:300),"failed attempt must not consume five minutes")
+    XCTAssertFalse(clock.shouldProbe(now:19,interval:300))
+    XCTAssertTrue(clock.shouldProbe(now:20,interval:300),"a fresh sample must be requested even without movement")
+    clock.stored(now:21)
+    XCTAssertFalse(clock.maySend(now:320,interval:300))
+    XCTAssertTrue(clock.shouldProbe(now:321,interval:300))
+    XCTAssertTrue(clock.maySend(now:31,interval:10),"active trip keeps server10s interval")
+  }
+  func testServerStoredFalseIsNotLostDuringGeoDecoding() throws {
+    let data=Data("{\"ok\":true,\"user_id\":3,\"allowed\":true,\"trip_id\":0,\"interval\":300,\"lease_seconds\":30,\"stored\":false}".utf8)
+    let policy=try JSONDecoder().decode(GeoPolicy.self,from:data)
+    XCTAssertEqual(policy.stored,false)
+  }
+
   func testBackgroundPolicyRenewalRequiresSameConsentingTrackingUser() {
     XCTAssertTrue(BackgroundPolicyRenewal.allowed(tracking:true,serverAllowed:true,user:3,consent:3,systemEnabled:true))
     XCTAssertFalse(BackgroundPolicyRenewal.allowed(tracking:false,serverAllowed:true,user:3,consent:3,systemEnabled:true))

@@ -21,6 +21,13 @@ try {
     require_once dirname(__DIR__).'/lib/db.php';
     require_once dirname(__DIR__).'/lib/ios_geo.php';
     [$status, $body] = ios_geo_request(db(), $_COOKIE, (string)($GLOBALS['simsor'] ?? ''), $input, time(), ios_geo_session_snapshot($_COOKIE));
+    // Metadata only: distinguish accepted native iOS fixes from Android updates
+    // to the shared last_geo_at. Never log coordinates, cookies or request bodies.
+    if (($input['action'] ?? '') === 'point' && $status === 200 && !empty($body['ok'])) {
+        error_log('ios_geo point uid='.(int)($body['user_id'] ?? 0)
+            .' trip='.(int)($body['trip_id'] ?? 0).' stored='.(!empty($body['stored']) ? '1' : '0'));
+    }
+    if ($status === 200 && ($diagnostic = ios_geo_diagnostic_line($input, $body)) !== null) error_log($diagnostic);
     ios_geo_reply($status, $body);
 } catch (Throwable $e) {
     error_log('ios_geo: request failed ('.get_class($e).')');

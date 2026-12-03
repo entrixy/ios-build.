@@ -9,11 +9,12 @@ def output(*args):
     return subprocess.check_output(args, text=True).strip()
 def cleanup(device):
     for action in ['shutdown','delete']:
-        subprocess.run(['xcrun','simctl',action,device],check=False)
+        try: subprocess.run(['xcrun','simctl',action,device],check=False,timeout=30)
+        except subprocess.TimeoutExpired: print('Cleanup timed out:',action,device,flush=True)
 def ready_frame(device, model):
-    run('xcrun','simctl','ui',device,'appearance','light',timeout=60)
+    run('xcrun','simctl','ui',device,'appearance','light',timeout=180)
     target=Path('.local-checks/logs')/(model+'-environment-health.png')
-    run('xcrun','simctl','io',device,'screenshot','--type=png',str(target),timeout=90)
+    run('xcrun','simctl','io',device,'screenshot','--type=png',str(target),timeout=120)
     data=target.read_bytes()
     if data[:8]!=b'\x89PNG\r\n\x1a\n' or len(data)<24 or min(struct.unpack('>II',data[16:24]))<=0:
         raise RuntimeError('Simulator compositor did not produce a valid frame')

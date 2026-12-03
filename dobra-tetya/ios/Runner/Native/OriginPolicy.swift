@@ -81,3 +81,21 @@ enum BackgroundPolicyRenewal {
         return consent == user
     }
 }
+
+// Monotonic receipt time, not coordinate movement or a failed submission,
+// controls when the next fresh stationary fix is required.
+struct GeoSampleSchedule {
+    private(set) var storedAt: TimeInterval?
+    private var attemptedAt: TimeInterval?
+    private var probedAt: TimeInterval?
+    func maySend(now: TimeInterval, interval: TimeInterval) -> Bool {
+        return (storedAt == nil || now - storedAt! >= interval)
+            && (attemptedAt == nil || now - attemptedAt! >= 10)
+    }
+    func shouldProbe(now: TimeInterval, interval: TimeInterval) -> Bool {
+        return maySend(now:now,interval:interval) && (probedAt == nil || now - probedAt! >= 20)
+    }
+    mutating func probed(now: TimeInterval) { probedAt = now }
+    mutating func attempted(now: TimeInterval) { attemptedAt = now }
+    mutating func stored(now: TimeInterval) { storedAt = now }
+}

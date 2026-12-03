@@ -1,7 +1,7 @@
 name: iPhone sideload IPA
 on:
   push:
-    branches: [codex/dobraya-tetya-ios-51]
+    branches: [codex/dobraya-tetya-ios-52]
 defaults:
   run:
     working-directory: dobra-tetya
@@ -71,7 +71,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: dobra-tetya-ios-51-tests-${{ matrix.device }}
+          name: dobra-tetya-ios-52-tests-${{ matrix.device }}
           path: dobra-tetya/.local-checks/logs/
           retention-days: 7
           if-no-files-found: ignore

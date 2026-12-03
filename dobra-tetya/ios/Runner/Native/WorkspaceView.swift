@@ -32,6 +32,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     private let channel: FlutterMethodChannel
     private let relay: ScriptRelay
     private let location = CLLocationManager()
+    private let sampleLocation = CLLocationManager()
     private var loading = false
     private var failed = false
     private var started = false
@@ -47,7 +48,16 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     private var promptOpen = false
     private var permissionRequested = false
     private var interval: TimeInterval = 30
-    private var lastFix: Date?
+    private var sampleSchedule = GeoSampleSchedule()
+    private var probePending = false
+    private var probeStarted: TimeInterval = 0
+    private var receivedFixes = 0
+    private var validFixes = 0
+    private var storedFixes = 0
+    private var lastReceived: TimeInterval?
+    private var lastAccuracy: Double?
+    private var geoReason = "idle"
+    private var lastDiagnostic: TimeInterval = -100
     private var fixTimeout: Timer?
     private lazy var geoSession = GeoSession(cookies: web.configuration.websiteDataStore.httpCookieStore)
     private var geoPolicy: GeoPolicy?
@@ -92,9 +102,13 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
         web.allowsBackForwardNavigationGestures = true
         web.isOpaque = false
         web.backgroundColor = UIColor(red: 0.984, green: 0.902, blue: 0.890, alpha: 1)
+        sampleLocation.delegate = self
+        sampleLocation.desiredAccuracy = kCLLocationAccuracyBest
+        sampleLocation.pausesLocationUpdatesAutomatically = false
+        sampleLocation.showsBackgroundLocationIndicator = true
         location.delegate = self
         location.desiredAccuracy = kCLLocationAccuracyBest
-        location.distanceFilter = 10
+        location.distanceFilter = kCLDistanceFilterNone
         location.activityType = .automotiveNavigation
         location.pausesLocationUpdatesAutomatically = false
         location.showsBackgroundLocationIndicator = true
@@ -134,7 +148,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
         policyTimer?.invalidate()
         geoSession.cancel()
         fixTimeout?.invalidate()
-        location.stopUpdatingLocation()
+        location.stopUpdatingLocation(); sampleLocation.stopUpdatingLocation()
         channel.setMethodCallHandler(nil)
     }
 
@@ -154,6 +168,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
 
     private func state() {
         channel.invokeMethod("state", arguments: ["loading": loading, "error": failed, "canGoBack": web.canGoBack, "tracking": tracking])
+        if UIApplication.shared.applicationState == .active { callback("_dtGeoStatus", geoStatus()) }
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -324,7 +339,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
                 // JS options are hints, never authority for tracking or trip ownership.
                 authorize { [weak self] in self?.startPolicyLoop() }
             case "stop": stopLocation(); callback("_dtGeoStopped")
-            case "status": callback("_dtGeoStatus", ["tracking": tracking, "background": backgroundEligible])
+            case "status": callback("_dtGeoStatus", geoStatus())
             case "setUserId":
                 // Untrusted hint can only revoke callbacks; it never authorizes uploads.
                 let next = data["user_id"] as? Int ?? 0
@@ -342,7 +357,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
             if action == "stop" { stopLocation(); callback("_dtGeoStopped") }
             else if action == "start" {
                 authorize { [weak self] in self?.startPolicyLoop() }
-                callback("_dtGeoStatus", ["tracking": tracking, "background": backgroundEligible])
+                callback("_dtGeoStatus", geoStatus())
             }
         } else if message.name == "DobraTeyaSound" {
             // Do not fetch arbitrary URLs, or pretend Android sound settings apply on iOS.
@@ -390,41 +405,94 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
         let action=pendingLocationAction; pendingLocationAction=nil; action?()
     }
     private func singlePosition() {
-        singleFix = true; location.requestLocation()
+        singleFix = true; probePending = true; probeStarted = ProcessInfo.processInfo.systemUptime; sampleLocation.requestLocation()
         fixTimeout?.invalidate()
         fixTimeout = Timer.scheduledTimer(withTimeInterval: 20, repeats: false) { [weak self] _ in
             guard let self = self, self.singleFix else { return }
-            self.singleFix = false; self.geoError("Не удалось получить свежую геопозицию")
+            self.singleFix = false; self.sampleLocation.stopUpdatingLocation(); self.probePending = false
+            self.geoReason = "no_fix"; self.state(); self.geoError("Не удалось получить свежую геопозицию")
         }
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard (UIApplication.shared.applicationState == .active || backgroundRenewalEligible), OriginPolicy.trusted(web.url), tracking || singleFix,
-              let fix = locations.last, fix.horizontalAccuracy >= 0, fix.horizontalAccuracy <= 200,
-              fix.timestamp.timeIntervalSinceNow >= -30, fix.timestamp.timeIntervalSinceNow <= 5,
+        let now = ProcessInfo.processInfo.systemUptime
+        if manager === sampleLocation { probePending = false }
+        guard (UIApplication.shared.applicationState == .active || backgroundRenewalEligible),
+              OriginPolicy.trusted(web.url), tracking || singleFix, let fix = locations.last else { return }
+        receivedFixes = min(1_000_000_000,receivedFixes + 1)
+        guard fix.horizontalAccuracy.isFinite else { geoReason = "poor_accuracy"; return }
+        lastAccuracy = min(1_000_000_000,max(0,fix.horizontalAccuracy))
+        guard fix.horizontalAccuracy >= 0, fix.horizontalAccuracy <= 200 else {
+            geoReason = "poor_accuracy"; return
+        }
+        guard fix.timestamp.timeIntervalSinceNow >= -30, fix.timestamp.timeIntervalSinceNow <= 5,
               CLLocationCoordinate2DIsValid(fix.coordinate), fix.coordinate.latitude.isFinite,
-              fix.coordinate.longitude.isFinite, fix.horizontalAccuracy.isFinite else { return }
-        // A suspended timer can outlive the 30s lease. Renew on the CoreLocation
-        // wakeup before using any fix; the server rechecks role, schedule and trip.
-        if !singleFix && !policyFresh { refreshPolicy(force: true); return }
-        guard singleFix || lastFix == nil || fix.timestamp.timeIntervalSince(lastFix!) >= interval else { return }
-        lastFix = fix.timestamp; singleFix = false; fixTimeout?.invalidate()
-        upload(fix)
-        guard UIApplication.shared.applicationState == .active else { return }
-        callback("_dtGeoPos", ["lat": fix.coordinate.latitude, "lng": fix.coordinate.longitude,
-                              "accuracy": fix.horizontalAccuracy, "speed": max(0, fix.speed),
-                              "timestamp": Int64(fix.timestamp.timeIntervalSince1970 * 1000)])
+              fix.coordinate.longitude.isFinite else { geoReason = "stale_fix"; return }
+        validFixes = min(1_000_000_000,validFixes + 1); lastReceived = now
+        if !singleFix && !policyFresh { geoReason = "renewing"; refreshPolicy(force: true); return }
+        let userRequested = singleFix
+        singleFix = false; fixTimeout?.invalidate()
+        if tracking && sampleSchedule.maySend(now:now,interval:interval) { upload(fix) }
+        else if tracking { geoReason = "waiting_interval" }
+        if userRequested && UIApplication.shared.applicationState == .active {
+            callback("_dtGeoPos", ["lat": fix.coordinate.latitude, "lng": fix.coordinate.longitude,
+                "accuracy": fix.horizontalAccuracy, "speed": max(0, fix.speed),
+                "timestamp": Int64(fix.timestamp.timeIntervalSince1970 * 1000)])
+        }
     }
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        if (error as? CLError)?.code == .locationUnknown { return }
-        singleFix = false; fixTimeout?.invalidate(); geoError("Не удалось получить геопозицию")
+        if manager === sampleLocation { probePending = false }
+        geoReason = (error as? CLError)?.code == .denied ? "permission_denied" : "no_fix"
+        state()
+        if singleFix { singleFix = false; fixTimeout?.invalidate(); geoError("Не удалось получить геопозицию") }
     }
+    private func pollLocation() {
+        guard tracking, policyFresh, !policyBusy,
+              UIApplication.shared.applicationState == .active || backgroundEligible else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if probePending {
+            if now - probeStarted < 20 { return }
+            sampleLocation.stopUpdatingLocation(); probePending = false; geoReason = "no_fix"
+        }
+        guard sampleSchedule.shouldProbe(now:now,interval:interval) else { return }
+        sampleSchedule.probed(now:now); probePending = true; probeStarted = now
+        geoReason = "acquiring"
+        sampleLocation.allowsBackgroundLocationUpdates = backgroundConsentUID == geoPolicy?.user_id
+        sampleLocation.requestLocation()
+        state()
+    }
+    private func geoStatus() -> [String:Any] {
+        let now = ProcessInfo.processInfo.systemUptime
+        var out: [String:Any] = ["tracking":tracking,"background":backgroundEligible,
+            "reason":geoReason,"received":receivedFixes,"valid":validFixes,"sent":storedFixes,
+            "requesting":probePending,"authorization":Int(location.authorizationStatus.rawValue),
+            "foreground":UIApplication.shared.applicationState == .active,
+            "precise":location.accuracyAuthorization == .fullAccuracy,"backgroundEnabled":backgroundRenewalEligible]
+        if let stamp=lastReceived { out["lastFixAge"]=max(0,Int(now-stamp)) }
+        if let stamp=sampleSchedule.storedAt { out["lastSendAge"]=max(0,Int(now-stamp)) }
+        if let accuracy=lastAccuracy { out["accuracy"]=Int(accuracy) }
+        return out
+    }
+    private func policyPayload() -> [String:Any] {
+        var payload: [String:Any] = ["action":"status"]
+        let now=ProcessInfo.processInfo.systemUptime
+        if now-lastDiagnostic >= 30 {
+            var diagnostic=geoStatus()
+            diagnostic["build"]=Int(Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "0") ?? 0
+            payload["diagnostic"]=diagnostic; lastDiagnostic=now
+        }
+        return payload
+    }
+
     private func stopLocation() {
         pendingExternalNavigation=nil
         policyTimer?.invalidate(); policyTimer = nil; geoSession.clear(); policyBusy = false
         endNetworkTask(); location.allowsBackgroundLocationUpdates = false
         geoPolicy = nil; policyIssued = 0; lastPolicyRequest = -100
         pendingFix.clear()
-        tracking = false; singleFix = false; lastFix = nil
+        tracking = false; singleFix = false; sampleSchedule = GeoSampleSchedule()
+        sampleLocation.stopUpdatingLocation(); sampleLocation.allowsBackgroundLocationUpdates = false
+        probePending = false; receivedFixes = 0; validFixes = 0; storedFixes = 0
+        lastReceived = nil; lastAccuracy = nil; geoReason = "idle"
         pendingLocationAction = nil; fixTimeout?.invalidate(); location.stopUpdatingLocation(); state()
     }
     private var backgroundRenewalEligible: Bool {
@@ -474,6 +542,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
         alert.addAction(UIAlertAction(title: "Остановить геолокацию в фоне", style: .default) { [weak self] _ in
             if let uid=self?.geoPolicy?.user_id { UserDefaults.standard.set(false,forKey:"background-consent-\(uid)") }
             self?.backgroundConsentUID = nil; self?.location.allowsBackgroundLocationUpdates = false
+            self?.sampleLocation.stopUpdatingLocation(); self?.sampleLocation.allowsBackgroundLocationUpdates = false; self?.probePending = false
         })
         alert.addAction(UIAlertAction(title: "Настройки iPhone", style: .default) { _ in
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -510,7 +579,8 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
 
     private func revokeServerLocation() {
         pendingFix.clear()
-        geoPolicy = nil; tracking = false; lastFix = nil
+        geoPolicy = nil; tracking = false; sampleSchedule = GeoSampleSchedule()
+        sampleLocation.stopUpdatingLocation(); sampleLocation.allowsBackgroundLocationUpdates = false; probePending = false
         location.allowsBackgroundLocationUpdates = false
         if !singleFix { location.stopUpdatingLocation() }
         state()
@@ -520,9 +590,10 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
         guard started, !loading, !failed, UIApplication.shared.applicationState == .active,
               OriginPolicy.trusted(web.url) else { return }
         if policyTimer == nil {
-            policyTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-                self?.refreshPolicy()
+            let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+                self?.refreshPolicy(); self?.pollLocation()
             }
+            RunLoop.main.add(timer, forMode: .common); policyTimer = timer
         }
         refreshPolicy(force: true)
     }
@@ -537,16 +608,16 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
         guard force || now - lastPolicyRequest >= 10 else { return }
         lastPolicyRequest = now; policyBusy = true
         beginNetworkTaskIfNeeded()
-        geoSession.request(origin: origin, payload: ["action": "status"], useCachedCookies: UIApplication.shared.applicationState != .active) { [weak self] result in
+        geoSession.request(origin: origin, payload: policyPayload(), useCachedCookies: UIApplication.shared.applicationState != .active) { [weak self] result in
             guard let self = self else { return }; self.policyBusy = false; self.endNetworkTask()
             defer { self.flushPendingFix(); self.finishExternalNavigation() }
             switch result {
             case .failure(let error):
-                self.revokeServerLocation()
+                self.geoReason = "network_error"; self.revokeServerLocation()
                 if (error as? URLError)?.code == .userAuthenticationRequired { PushHub.shared.logout() }
             case .success(let policy):
                 let changed = self.geoPolicy?.user_id != policy.user_id || self.geoPolicy?.trip_id != policy.trip_id || self.geoPolicy?.role != policy.role
-                if changed { self.lastFix = nil; self.pendingFix.clear() }
+                if changed { self.sampleSchedule = GeoSampleSchedule(); self.pendingFix.clear() }
                 if policy.role == "nanny" { PushHub.shared.authenticate(userID:policy.user_id,origin:origin) }
                 else if changed { PushHub.shared.logout() }
                 self.geoPolicy = policy; self.policyIssued = ProcessInfo.processInfo.systemUptime
@@ -559,14 +630,17 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
                 self.interval = Double(policy.interval)
                 if self.tracking {
                     self.location.allowsBackgroundLocationUpdates = self.backgroundConsentUID == policy.user_id
-                    self.location.desiredAccuracy = policy.trip_id > 0 ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
+                    self.location.desiredAccuracy = policy.trip_id > 0 ? kCLLocationAccuracyBest : kCLLocationAccuracyNearestTenMeters
                     // Obtain a new fix under the renewed lease, rather than upload
                     // the fix received while server authority was expired.
                     if expiredBackgroundLease { self.location.stopUpdatingLocation() }
                     self.location.startUpdatingLocation()
                 }
-                else if !self.singleFix { self.location.stopUpdatingLocation() }
-                self.state()
+                else if !self.singleFix {
+                    self.location.stopUpdatingLocation(); self.sampleLocation.stopUpdatingLocation(); self.probePending = false
+                    self.geoReason = authorized ? "server_denied" : "permission_denied"
+                }
+                self.pollLocation(); self.state()
             }
         }
     }
@@ -574,7 +648,10 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     private func upload(_ fix: CLLocation) {
         guard tracking, policyFresh, let policy = geoPolicy, policy.allowed,
               let origin = web.url else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard sampleSchedule.maySend(now:now,interval:interval) else { return }
         if policyBusy { pendingFix.put(fix,user:policy.user_id,trip:policy.trip_id); return }
+        sampleSchedule.attempted(now:now); geoReason = "sending"
         policyBusy = true
         let payload: [String: Any] = ["action": "point", "session_user_id": policy.user_id,
             "trip_id": policy.trip_id, "lat": fix.coordinate.latitude, "lng": fix.coordinate.longitude,
@@ -587,7 +664,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
             defer { self.flushPendingFix(); self.finishExternalNavigation() }
             switch result {
             case .failure(let error):
-                self.revokeServerLocation()
+                self.geoReason = "network_error"; self.revokeServerLocation()
                 if (error as? URLError)?.code == .userAuthenticationRequired { PushHub.shared.logout() }
             case .success(let next):
                 // Do not apply a delayed old-scope response to another tracking context.
@@ -595,6 +672,12 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
                     self.revokeServerLocation(); return
                 }
                 self.geoPolicy = next; self.policyIssued = ProcessInfo.processInfo.systemUptime
+                if next.stored != false {
+                    self.sampleSchedule.stored(now:ProcessInfo.processInfo.systemUptime)
+                    self.storedFixes = min(1_000_000_000,self.storedFixes+1); self.geoReason = "sent"
+                    self.sampleLocation.stopUpdatingLocation(); self.probePending = false
+                } else { self.geoReason = "retrying" }
+                self.state()
             }
         }
     }
