@@ -126,6 +126,13 @@ final class NavigationUITests: XCTestCase {
         safari.activate(); app.activate()
         XCTAssertFalse(input.waitForExistence(timeout:3),"Returning with the same clipboard must not reopen an already offered key")
         safari.terminate()
+        // Clear this disposable fixture only AFTER its actual clipboard and
+        // launch assertions. Later ordinary starts must not import this key.
+        app.terminate()
+        app.launchArguments = ["--stage-two","empty","--ui-clear-test-clipboard","-AppleLanguages","(ru)","-AppleLocale","ru_RU"]
+        app.launch(); activeApp = app
+        XCTAssertTrue(app.buttons["main-tab-settings"].waitForExistence(timeout:20))
+        app.terminate()
     }
     private func assertBottom(_ app: XCUIApplication, _ tabs: [String]) {
         for tab in ["control", "settings", "guests", "journal"] {
@@ -745,6 +752,10 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching:.any).matching(NSPredicate(format:"identifier BEGINSWITH %@","received-key-")).firstMatch.waitForExistence(timeout:5))
     }
     func testOrdinaryEmptyStartupAndThemeChangeKeepTheLiveRootInteractive() {
+        // “Empty” includes the OS clipboard. The website-intake test verifies
+        // the opposite input; it must not change this ordinary startup case.
+        let clipboardFixture = launch("empty",extraArguments:["--ui-clear-test-clipboard"])
+        clipboardFixture.terminate()
         let app = XCUIApplication()
         app.launchArguments = ["--ui-offline-promotions","-AppleLanguages","(ru)","-AppleLocale","ru_RU"]
         app.launch(); activeApp = app
