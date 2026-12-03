@@ -8,10 +8,10 @@ struct DiagnosticSettingsSection: View {
             Toggle(isOn:Binding(get:{ service.enabled },set:{ service.setConsent($0) })) {
                 VStack(alignment:.leading,spacing:5) {
                     Text(ProductText.string("crash_reports_title"))
-                    Text(ProductText.string("crash_reports_body")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                    Text(ProductText.string("crash_reports_body")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 }
             }.accessibilityIdentifier("diagnostics-consent-switch").disabled(!service.ready || !model.canManageGuestAccess)
-            if service.message == "ios_diag_storage_failed" { Text(ProductText.string("ios_diag_storage_failed")).font(.footnote).foregroundStyle(AppPalette.destructive) }
+            if service.message == "ios_diag_storage_failed" { Text(ProductText.string("ios_diag_storage_failed")).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive) }
         }
     }
 }
@@ -24,7 +24,7 @@ struct DeveloperSettingsSection: View {
     var body: some View {
         if developerMode {
             Section {
-                Text(ProductText.string("ios_diag_manual_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("ios_diag_manual_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             } header: { Text(ProductText.string("ios_developer_title")) }
             Section {
                 Button { Task { await service.sendManual() } } label: { ActionButtonLabel(title:ProductText.string("log_send"),busy:service.sending) }
@@ -32,7 +32,7 @@ struct DeveloperSettingsSection: View {
                     .disabled(service.sending || !service.ready || !model.canManageGuestAccess)
             }
             if let message = service.message,message != "ios_diag_storage_failed" {
-                Section { Text(ProductText.string(message)).font(.footnote).foregroundStyle(message == "ios_diag_sent" ? Brand.secondaryInk : AppPalette.destructive) }
+                Section { Text(ProductText.string(message)).font(AppTypography.footnote).foregroundStyle(message == "ios_diag_sent" ? Brand.secondaryInk : AppPalette.destructive) }
             }
             Section {
                 Button(ProductText.string("ios_developer_off")) { developerMode = false }

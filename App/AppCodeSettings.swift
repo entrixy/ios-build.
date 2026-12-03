@@ -14,7 +14,7 @@ struct AppCodeSettingsSection: View {
     @State private var working = false
     var body: some View {
         Group {
-            Section { Text(ProductText.string("code_settings_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk) }
+            Section { Text(ProductText.string("code_settings_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk) }
                 header: { Text(ProductText.string("code_title")) }
             Section {
                 Button(ProductText.string(model.hasActionCode ? "code_change" : "code_set")) {
@@ -27,12 +27,12 @@ struct AppCodeSettingsSection: View {
                 else if !enabled { model.codePrompt = AppCodePrompt(action:.lock(false)) }
                 else { apply(enabled:enabled,biometric:model.appEntryBiometricEnabled) }
             })).accessibilityIdentifier("entry-lock-toggle")
-            Text(ProductText.string("ios_entry_lock_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.string("ios_entry_lock_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             Toggle(ProductText.string("auth_use_biometric"),isOn:Binding(get:{ model.appEntryBiometricEnabled },set:{ enabled in
                 if enabled { model.codePrompt = AppCodePrompt(action:.biometric(true)) }
                 else { apply(enabled:model.appLockEnabled,biometric:false) }
             })).disabled(!model.hasActionCode || (!ActionBiometrics.available && !model.appEntryBiometricEnabled))
-            Text(ProductText.string(ActionBiometrics.available || model.appEntryBiometricEnabled ? "ios_entry_bio_hint" : "ios_entry_bio_unavailable")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.string(ActionBiometrics.available || model.appEntryBiometricEnabled ? "ios_entry_bio_hint" : "ios_entry_bio_unavailable")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             }
             Section {
                 Button(ProductText.string("ios_reset_title"),role:.destructive,action:showReset)
@@ -75,7 +75,7 @@ struct AppCodeDialog: View {
                     field(ProductText.string("code_field"),text:$replacement)
                     field(ProductText.string("code_field_repeat"),text:$repeated)
                 } else { field(ProductText.string("code_current"),text:$current) }
-                if let error { Text(ProductText.systemMessage(error)).font(.footnote).foregroundStyle(AppPalette.destructive) }
+                if let error { Text(ProductText.systemMessage(error)).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive) }
 
             }.disabled(working || !model.canManageGuestAccess)
         } footer: {

@@ -51,7 +51,7 @@ struct DataDeletionForm: View {
                         Button(ProductText.string("ios_deletion_check")) { refresh() }.buttonStyle(SecondaryActionStyle()).disabled(working)
                     } else {
                         Text(ProductText.string("ios_deletion_hint"))
-                        if receipt != nil { Text(ProductText.string("ios_deletion_prepared")).font(.footnote).foregroundStyle(Brand.secondaryInk) }
+                        if receipt != nil { Text(ProductText.string("ios_deletion_prepared")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk) }
                         if receipt == nil {
                             ForEach(DataDeletionScope.allCases, id: \.rawValue) { option in
                                 if option == .device || owner?.serverSettings?.accountEmail != nil {

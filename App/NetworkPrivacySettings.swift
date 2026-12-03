@@ -13,14 +13,14 @@ struct NetworkPrivacySettingsSection: View {
     var body: some View {
         Group {
             Section {
-                Text(ProductText.string("ios_privacy_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
-                Text(ProductText.string(supported ? "ios_privacy_transport" : "ios_privacy_unavailable")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("ios_privacy_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string(supported ? "ios_privacy_transport" : "ios_privacy_unavailable")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 if supported {
                     Toggle(ProductText.string("ios_privacy_cellular"),isOn:Binding(get:{ model.networkPrivacy.cellularAuthorized },set:{ value in
                         var draft = model.networkPrivacy; draft.cellularAuthorized = value
                         model.setNetworkPrivacy(draft)
                     })).accessibilityIdentifier("privacy-cellular-consent")
-                    Text(ProductText.string("ios_privacy_cellular_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                    Text(ProductText.string("ios_privacy_cellular_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 }
             } header: { Text(ProductText.string("privacy_net_section")) }
             if let current {
@@ -35,7 +35,7 @@ struct NetworkPrivacySettingsSection: View {
                 }
             } else {
                 Section {
-                    Text(ProductText.string(sensors.canReadWiFiIdentity ? "ios_privacy_unknown_wifi" : "ios_privacy_wifi_unavailable_personal")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                    Text(ProductText.string(sensors.canReadWiFiIdentity ? "ios_privacy_unknown_wifi" : "ios_privacy_wifi_unavailable_personal")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                         .accessibilityIdentifier("privacy-unknown-wifi")
                 }
                 if sensors.canReadWiFiIdentity && sensors.locationAuthorization == .notDetermined {

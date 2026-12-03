@@ -28,7 +28,7 @@ private struct BLEPairingContent: View {
                     TextField(ProductText.string("ios_obj_name"), text: $label)
                 }
                 Text(ProductText.string("ios_ble_pairing_hint"))
-                    .font(.footnote).foregroundStyle(Brand.secondaryInk)
+                    .font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 Button(ProductText.string("ios_ble_find_controllers")) { Task { await model.scan() } }.buttonStyle(PrimaryActionStyle()).disabled(model.busy)
                 ForEach(model.discoveries) { discovery in
                     Button { selected = discovery } label: {

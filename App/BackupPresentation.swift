@@ -302,36 +302,36 @@ struct BackupFlowHost: View {
     }
     private var exportFields: some View {
         VStack(alignment:.leading,spacing:14) {
-            Text(ProductText.string("backup_pass_forgot")).font(.footnote).foregroundStyle(Brand.secondaryInk)
-            Text(ProductText.string("backup_send_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.string("backup_pass_forgot")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.string("backup_send_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             AppField(ProductText.string("ios_backup_filename")) {
                 TextField(ProductText.string("ios_backup_filename"),text:$flow.filename)
                     .padding(14).background(Color(uiColor:.tertiarySystemFill),in:RoundedRectangle(cornerRadius:12))
                     .textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("backup-filename")
                     .focused($focusedPassword,equals:"filename").submitLabel(.done).onSubmit { focusedPassword = nil }
             }
-            if !flow.validFilename { Text(ProductText.string("ios_backup_filename_invalid")).font(.footnote).foregroundStyle(AppPalette.destructive) }
+            if !flow.validFilename { Text(ProductText.string("ios_backup_filename_invalid")).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive) }
             password("backup_pass_label",value:$flow.password)
             password("backup_pass_repeat",value:$flow.repeated)
-            if !flow.password.isEmpty, flow.password.count < 8 { Text(ProductText.string("backup_pass_short",8)).font(.footnote).foregroundStyle(AppPalette.destructive) }
-            if !flow.repeated.isEmpty, flow.password != flow.repeated { Text(ProductText.string("backup_pass_mismatch")).font(.footnote).foregroundStyle(AppPalette.destructive) }
-            if let feedback = flow.feedback { Text(ProductText.systemMessage(feedback)).font(.footnote).foregroundStyle(AppPalette.destructive) }
+            if !flow.password.isEmpty, flow.password.count < 8 { Text(ProductText.string("backup_pass_short",8)).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive) }
+            if !flow.repeated.isEmpty, flow.password != flow.repeated { Text(ProductText.string("backup_pass_mismatch")).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive) }
+            if let feedback = flow.feedback { Text(ProductText.systemMessage(feedback)).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive) }
         }
     }
     private var importFields: some View {
         VStack(alignment:.leading,spacing:14) {
-            Text(ProductText.string("ios_backup_transfer_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.string("ios_backup_transfer_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             password("backup_pass_label",value:$flow.password)
-            if let feedback = flow.feedback { Text(ProductText.systemMessage(feedback)).font(.footnote).foregroundStyle(AppPalette.destructive) }
+            if let feedback = flow.feedback { Text(ProductText.systemMessage(feedback)).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive) }
         }
     }
     @ViewBuilder private var review: some View {
         if let preview = manager.preview {
-            Text(ProductText.date(preview.created)).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.date(preview.created)).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             Text(ProductText.string("ios_backup_contents",preview.owners.count,preview.guests.count + (preview.androidGuests ?? []).count))
-            Text(ProductText.string("ios_backup_transfer_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.string("ios_backup_transfer_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             if let sounds = preview.eventSounds, !sounds.unavailableSamples.isEmpty {
-                Text(ProductText.string("ios_backup_missing_sounds",sounds.unavailableSamples.count)).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("ios_backup_missing_sounds",sounds.unavailableSamples.count)).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             }
         }
     }
@@ -431,9 +431,9 @@ struct BackupSettingsSection: View {
     var body: some View {
         Group {
             Section {
-                Text(ProductText.string("backup_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
-                if backupAt == 0 || stale { Text(ProductText.string(backupAt == 0 ? "backup_never" : "backup_stale")).font(.footnote).foregroundStyle(Brand.secondaryInk) }
-                Text(ProductText.string("backup_foreign_note")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("backup_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
+                if backupAt == 0 || stale { Text(ProductText.string(backupAt == 0 ? "backup_never" : "backup_stale")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk) }
+                Text(ProductText.string("backup_foreign_note")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 if manager.hasPendingRestore {
                     Text(ProductText.string("ios_backup_remaining",manager.remainingOwners,manager.remainingGuests)).font(AppTypography.body)
                 }

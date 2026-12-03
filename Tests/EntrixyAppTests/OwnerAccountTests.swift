@@ -1189,7 +1189,12 @@ extension OwnerAccountTests {
         let press = (try JSONSerialization.jsonObject(with:signed) as! [String:Any])["press"]!
         let channel = RecordingOwnerChannel(); api.liveChannel = channel
         var calls = 0
+        // The lifecycle must resume this injected service, as it does in the
+        // real app. A separate service would consume the same fake channel's
+        // AsyncThrowingStream twice when model.resume() is exercised.
+        model.ownerControl.suspend()
         let control = OwnerControlModel(app:model,dialer:{ _ in calls += 1; return handoff },notices:notices ?? RecordingPhoneNotices(),phoneBusy:busy,clock:clock)
+        model.ownerControl = control
         control.resume(); try await waitForOwner { control.connections[owner.server] == .connected }
         return (model,control,channel,api,["type":"do_call","call_id":"explicit-call","number_id":7,"user_key_id":17,"press":press],{ calls })
     }

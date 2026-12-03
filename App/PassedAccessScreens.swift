@@ -92,7 +92,7 @@ struct PassAccessForm: View {
                         ForEach(options.filter { $0.source.invite.server == host }) { option in row(option) }
                     } header: { if hosts.count > 1 { Text(host) } }
                 }
-                if let message = manager.message { Section { Text(ProductText.systemMessage(message)).font(.footnote).foregroundStyle(Brand.secondaryInk) } }
+                if let message = manager.message { Section { Text(ProductText.systemMessage(message)).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk) } }
                 if let record, record.parts.contains(where:{ $0.state == .draft }) {
                     Section { Button(ProductText.string("ios_transfer_continue")) { Task { await manager.continueCreating(record.id) } }.buttonStyle(SecondaryActionStyle()).actionListRow() }
                 }

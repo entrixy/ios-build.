@@ -61,7 +61,24 @@ jobs:
       - name: Verify owner service and role regressions before the full suite
         id: owner_service
         if: ${{ success() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' }}
-        run: python3 scripts/test_simulator.py --use-built-tests --test EntrixyAppTests/OwnerAccountTests --test EntrixyAppTests/ActionFlowTests --test EntrixyAppTests/ClipboardKeyIntakeTests --test EntrixyAppTests/LiveOwnerRegistrationTests/testRealOwnerAndGuestKeyLifecycleAcrossHTTPSWebSocketRelaunchAndEncryptedBackup --test EntrixyUITests/NavigationUITests/testActualWebhookEditorContainsAndroidFieldsAndAutomationRoute --test EntrixyUITests/NavigationUITests/testControlGEODistanceSharesTheSourceRowBelowTheName --test EntrixyUITests/NavigationUITests/testWebsiteClipboardSurvivesHistoryCleanupAndOffersKeyOnAppLaunch --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device 2>&1 | tee .local-checks/ci/owner-service-preflight.log
+        run: python3 scripts/test_simulator.py --use-built-tests --checkpoint-assertions --test EntrixyAppTests/OwnerAccountTests --test EntrixyAppTests/ActionFlowTests --test EntrixyAppTests/ClipboardKeyIntakeTests --test EntrixyAppTests/LiveOwnerRegistrationTests/testRealOwnerAndGuestKeyLifecycleAcrossHTTPSWebSocketRelaunchAndEncryptedBackup --test EntrixyUITests/NavigationUITests/testActualWebhookEditorContainsAndroidFieldsAndAutomationRoute --test EntrixyUITests/NavigationUITests/testControlGEODistanceSharesTheSourceRowBelowTheName --test EntrixyUITests/NavigationUITests/testWebsiteClipboardSurvivesHistoryCleanupAndOffersKeyOnAppLaunch --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device 2>&1 | tee .local-checks/ci/owner-service-preflight.log
+      - name: Preserve owner preflight results and original UI frames separately
+        if: ${{ always() && steps.owner_service.outcome != 'skipped' && steps.debug_build.outcome == 'success' }}
+        run: |
+          python3 - <<'PYCODE'
+          import subprocess
+          from pathlib import Path
+          result = Path('.local-checks/TestResults/combined-review.xcresult')
+          retained = result.with_name('owner-service.xcresult')
+          if not (result/'Info.plist').is_file() or retained.exists():
+              raise RuntimeError('Missing or conflicting owner preflight result')
+          result.rename(retained)
+          output = Path('.local-checks/ci/owner-service-ui-attachments')
+          output.mkdir(parents=True,exist_ok=True)
+          subprocess.run(['xcrun','xcresulttool','export','attachments','--path',str(retained),'--output-path',str(output)],check=True,timeout=90)
+          if not list(output.rglob('*.png')):
+              raise RuntimeError('Missing original owner preflight UI frames')
+          PYCODE
       - name: Verify backup lifecycle and actual Files round trip before the full suite
         id: backup_files
         if: ${{ success() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' }}
@@ -130,6 +147,7 @@ jobs:
             .local-checks/ci/iphone11/package.json
             .local-checks/ci/ui-failure-attachments/
             .local-checks/ci/corrected-ui-attachments/
+            .local-checks/ci/owner-service-ui-attachments/
             .local-checks/ci/timeout-diagnostics/
             .local-checks/ci/backup-files-diagnostics/
           if-no-files-found: warn

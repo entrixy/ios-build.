@@ -46,7 +46,7 @@ struct ActionConfirmation: View {
                     Text(ProductText.string("code_setup_hint")).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                     field(ProductText.string("code_field"),text:$code)
                     field(ProductText.string("code_field_repeat"),text:$repeatedCode)
-                    Text(ProductText.string("code_forgot_warning")).font(.footnote).foregroundStyle(AppPalette.destructive)
+                    Text(ProductText.string("code_forgot_warning")).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive)
                 } else if authentication != nil {
                     if allowsPIN { field(ProductText.string("code_field"),text:$code) }
                     if authentication != "pin" {
@@ -64,7 +64,7 @@ struct ActionConfirmation: View {
                             .font(AppTypography.body).frame(maxWidth:.infinity,alignment:.leading)
                     }
                 }
-                if let message { Text(ProductText.systemMessage(message)).font(.footnote).foregroundStyle(AppPalette.destructive) }
+                if let message { Text(ProductText.systemMessage(message)).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive) }
 
             }.disabled(working || !isCurrent)
         } footer: {

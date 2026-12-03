@@ -62,7 +62,7 @@ struct ReceivedKeySettingsRow: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text(record.title).font(AppTypography.heading)
                 if let primary = record.primary { ConnectionLabel(guestID: primary.id, paused: primary.paused) }
-                else { Text(ProductText.string("guests_key_awaiting_bundle")).font(.footnote).foregroundStyle(Brand.secondaryInk) }
+                else { Text(ProductText.string("guests_key_awaiting_bundle")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk) }
                 if !record.objectNames.isEmpty { Text(record.objectNames).font(.caption).foregroundStyle(Brand.secondaryInk) }
             }.frame(maxWidth: .infinity, alignment: .leading)
             GuestIconButton("trash", label: ProductText.string("btn_delete"), destructive: true, action: remove)
@@ -70,7 +70,7 @@ struct ReceivedKeySettingsRow: View {
                 .accessibilityIdentifier("received-key-delete-" + record.id)
         }
             if let issue = record.members.compactMap({ model.guestConnectionProblems[$0.id] }).first {
-                Text(ProductText.string(issue)).font(.footnote).foregroundStyle(AppPalette.destructive)
+                Text(ProductText.string(issue)).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive)
             }
             if !record.imported.isEmpty || record.pending != nil {
                 Button(ProductText.string("btn_retry")) {

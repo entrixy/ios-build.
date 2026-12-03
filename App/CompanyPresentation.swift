@@ -52,8 +52,8 @@ struct CompanyGrantSummary: View {
                     Text(company.domain ?? ProductText.string("org_domain_none")).font(AppTypography.body).foregroundStyle(company.proven ? Brand.ink : AppPalette.destructive)
                 }
             }
-            Text(ProductText.string("guests_org_note")).font(.footnote).foregroundStyle(Brand.secondaryInk)
-            Text(ProductText.string(company.domain?.isEmpty == false ? "guests_org_domain_check_short" : "guests_org_domain_warn")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.string("guests_org_note")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.string(company.domain?.isEmpty == false ? "guests_org_domain_check_short" : "guests_org_domain_warn")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
         }.padding(.vertical,8)
     }
 }

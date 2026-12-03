@@ -71,7 +71,7 @@ struct HelpScreen: View {
         ScrollView {
             VStack(alignment:.leading,spacing:12) {
                 Text(ProductText.string("help_title")).font(.title2.weight(.semibold))
-                Text(ProductText.string("help_subtitle_short")).font(.footnote).foregroundStyle(Brand.secondaryInk).padding(.bottom,4)
+                Text(ProductText.string("help_subtitle_short")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk).padding(.bottom,4)
                 ForEach(sections,id:\.0) { section in
                     VStack(alignment:.leading,spacing:10) {
                         Text(ProductText.string(section.0)).font(AppTypography.heading)
@@ -80,8 +80,8 @@ struct HelpScreen: View {
                 }
                 Link(destination:guide) { Label(ProductText.string("help_full_guide"),systemImage:"arrow.up.right.square") }.buttonStyle(PrimaryActionStyle())
                 AppPrivacyPolicyLink()
-                if let developerFeedback { Text(developerFeedback).font(.footnote).foregroundStyle(Brand.secondaryInk) }
-                Text("v" + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).font(.footnote).foregroundStyle(Brand.secondaryInk).frame(maxWidth:.infinity,alignment:.trailing).padding(.top,12)
+                if let developerFeedback { Text(developerFeedback).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk) }
+                Text("v" + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk).frame(maxWidth:.infinity,alignment:.trailing).padding(.top,12)
                     .contentShape(Rectangle()).accessibilityIdentifier("help-version").onTapGesture {
                         guard !developerMode else { return }; developerTaps += 1
                         if developerTaps >= 7 { developerMode = true; developerFeedback = ProductText.string("dev_mode_on") }

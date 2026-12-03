@@ -132,7 +132,7 @@ struct IssueOwnerKeyScreen: View {
             let locked = !draft.selected.isEmpty && server != account.server
             VStack(alignment: .leading, spacing: 8) {
                 if startsGroup(entry) {
-                    Text(account.server).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                    Text(account.server).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 }
                 HStack(spacing: 6) {
                     Button { toggle(account, object) } label: {
@@ -254,7 +254,7 @@ struct OwnerKeyScreen: View {
                         ForEach(rows.compactMap { try? BLEGuestGrant(row: $0) }, id: \.objectID) { grant in
                             KeyValueRow(title: ProductText.string("ios_ble_pass"), value: ProductText.date(Date(timeIntervalSince1970: Double(grant.validUntil))))
                         }
-                        Text(ProductText.string("ios_ble_revoke_delivery_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                        Text(ProductText.string("ios_ble_revoke_delivery_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                     }
                 }
                 if let link {
@@ -266,7 +266,7 @@ struct OwnerKeyScreen: View {
                 }
                 Section {
                     if key.accessNeedsReview == true {
-                        Text(ProductText.string("ios_key_recovered_rules_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                        Text(ProductText.string("ios_key_recovered_rules_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                         Button(ProductText.string("ios_check_delegation_rules")) { reviewingRestoredAccess = true; editing = true }.buttonStyle(SecondaryActionStyle())
                             .disabled(key.pending != nil)
                     }

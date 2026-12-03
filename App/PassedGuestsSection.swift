@@ -26,7 +26,7 @@ private struct PassedGuestsContent: View {
                 PassedGuestCard(record:record,edit:{ editing = record },message:{ messaging = record },remove:{ app.guestRemovalTarget = .passed(record) })
                     .disabled(manager.busy || app.ownerBusy || app.busy || !app.canManageGuestAccess)
             }
-            if let message = manager.message { Text(ProductText.systemMessage(message)).font(.footnote).foregroundStyle(Brand.secondaryInk) }
+            if let message = manager.message { Text(ProductText.systemMessage(message)).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk) }
             if canPass {
                 Button { adding = true } label: { Label(ProductText.string("delegate_create"),systemImage:"plus") }.buttonStyle(PrimaryActionStyle()).disabled(manager.busy || app.ownerBusy || app.busy)
                     .accessibilityIdentifier("pass-received-access")
@@ -52,8 +52,8 @@ private struct PassedGuestCard: View {
                     GuestKeyAvatar()
                     VStack(alignment:.leading,spacing:5) {
                         Text(record.label).font(AppTypography.heading).foregroundStyle(Brand.ink)
-                        Text(ProductText.string("guests_objects_count",record.parts.reduce(0) { $0 + $1.objects.count })).font(.footnote)
-                        if !record.parts.allSatisfy({ $0.state == .active }) { Text(passedAccessStatus(record)).font(.footnote) }
+                        Text(ProductText.string("guests_objects_count",record.parts.reduce(0) { $0 + $1.objects.count })).font(AppTypography.footnote)
+                        if !record.parts.allSatisfy({ $0.state == .active }) { Text(passedAccessStatus(record)).font(AppTypography.footnote) }
                     }.foregroundStyle(Brand.secondaryInk).frame(maxWidth:.infinity,alignment:.leading)
                     Image(systemName:expanded ? "chevron.up" : "chevron.down").foregroundStyle(Brand.secondaryInk)
                 }.contentShape(Rectangle())

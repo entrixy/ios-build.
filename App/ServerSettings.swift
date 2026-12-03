@@ -13,7 +13,7 @@ struct ServerSettingsSection: View {
     private var hosts: [String] { ["entrixy.com"] + Set(model.owners.map(\.server) + [model.selectedOwnerServer]).filter { $0 != "entrixy.com" }.sorted() }
     var body: some View {
         Section {
-            Text(ProductText.string("server_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.string("server_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             ForEach(hosts,id:\.self) { host in
                 VStack(alignment:.leading,spacing:8) {
                     HStack(spacing:8) {
@@ -32,7 +32,7 @@ struct ServerSettingsSection: View {
                         if host != "entrixy.com" { icon("trash",title:"server_forget",destructive:true) { model.serverPrompt = ServerSettingsPrompt(action:.forget(host)) } }
                         else { Color.clear.frame(width:44,height:48).accessibilityHidden(true) }
                     }
-                    if let message = model.ownerMessages[host] { Text(ProductText.systemMessage(message)).font(.footnote).foregroundStyle(Brand.secondaryInk) }
+                    if let message = model.ownerMessages[host] { Text(ProductText.systemMessage(message)).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk) }
                     if model.canSaveOwnerAccess(host) {
                         Button(ProductText.string("ios_server_save_access")) { Task { await model.retrySavingOwnerAccess(host) } }.buttonStyle(SecondaryActionStyle())
                     }
@@ -90,7 +90,7 @@ struct ServerSettingsDialog: View {
         AppDialogSurface {
             VStack(alignment:.leading,spacing:16) {
                 Text(ProductText.string(editingHost == nil ? "server_add" : "server_edit")).font(.subheadline.weight(.semibold))
-                Text(ProductText.string("server_add_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("server_add_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 AppField(ProductText.string("server_host_label")) {
                     TextField(ProductText.string("server_host_label"),text:$server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(editingHost != nil).accessibilityIdentifier("server-host").serverField()
                 }
@@ -98,7 +98,7 @@ struct ServerSettingsDialog: View {
                     SecureField(ProductText.string("server_code_label"),text:$accessCode).textInputAutocapitalization(.never).autocorrectionDisabled().serverField()
                 }
                 Text(ProductText.string("account_section")).font(AppTypography.heading)
-                Text(ProductText.string("account_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("account_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 if let linked = owner?.serverSettings?.accountEmail {
                     Text(ProductText.string("account_linked",linked))
                     Button(ProductText.string("account_unlink"),role:.destructive) { unlink() }.buttonStyle(SecondaryActionStyle())
@@ -106,8 +106,8 @@ struct ServerSettingsDialog: View {
                     AppField(ProductText.string("account_email")) { TextField(ProductText.string("account_email"),text:$email).keyboardType(.emailAddress).textContentType(.username).textInputAutocapitalization(.never).autocorrectionDisabled().serverField() }
                     AppField(ProductText.string("account_password")) { SecureField(ProductText.string("account_password"),text:$password).textContentType(.password).keyboardType(.asciiCapable).textInputAutocapitalization(.never).autocorrectionDisabled().serverField() }
                 }
-                if owner?.serverSettings?.pendingAccount?.sent == true { Text(ProductText.string("ios_server_account_uncertain")).font(.footnote).foregroundStyle(Brand.secondaryInk) }
-                if let feedback { Text(ProductText.systemMessage(feedback)).font(.footnote).foregroundStyle(AppPalette.destructive) }
+                if owner?.serverSettings?.pendingAccount?.sent == true { Text(ProductText.string("ios_server_account_uncertain")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk) }
+                if let feedback { Text(ProductText.systemMessage(feedback)).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive) }
 
             }.disabled(working || model.ownerBusy || model.busy || !model.canManageGuestAccess)
         } footer: {
@@ -147,7 +147,7 @@ private struct OwnerRecoveryActions: View {
                 ProgressView(ProductText.string("ios_recovery_working"))
             }
             if let message = recovery.messages[server] {
-                Text(message).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(message).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             }
             if model.canOfferOwnerRecovery(server) {
                 Button(ProductText.string(owner?.recoveryPlan == nil ? "ios_recovery_start" : "ios_recovery_continue")) {
