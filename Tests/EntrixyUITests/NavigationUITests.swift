@@ -65,6 +65,18 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["main-tab-settings"].waitForExistence(timeout: 20))
         return app
     }
+    private func selectSettingsTab(_ title:String,in app:XCUIApplication) {
+        let button = app.segmentedControls["settings-sections"].buttons[title]
+        XCTAssertTrue(button.waitForExistence(timeout:10))
+        // Existence can precede the large navigation header's final layout.
+        // Wait for this actual hit target, then perform exactly one gesture.
+        XCTAssertTrue(waitForStable(button,in:app))
+        button.tap()
+        let selected = XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in
+            button.exists && button.isSelected
+        },object:nil)
+        XCTAssertEqual(XCTWaiter.wait(for:[selected],timeout:10),.completed,"Settings tab was not selected: " + title)
+    }
     func testControlGEODistanceSharesTheSourceRowBelowTheName() {
         let app = launch("owner-objects",extraArguments:["--ui-geo-card"])
         app.buttons["main-tab-control"].tap()
@@ -357,7 +369,7 @@ final class NavigationUITests: XCTestCase {
         app.launchArguments = ["--stage-two","empty","-AppleLanguages","(en)","-AppleLocale","en_US","-entrixy.language","en"]
         app.launch(); activeApp = app
         XCTAssertTrue(app.buttons["main-tab-settings"].waitForExistence(timeout:20))
-        app.segmentedControls.buttons["Keys"].tap()
+        selectSettingsTab("Keys",in:app)
         XCTAssertTrue(app.staticTexts["No received keys yet"].waitForExistence(timeout:10))
         app.buttons["Add key"].tap()
         XCTAssertTrue(app.descendants(matching:.any).matching(identifier:"inviteInput").firstMatch.waitForExistence(timeout:10))
@@ -366,7 +378,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Choose QR code from Photos"].exists)
         XCTAssertFalse(app.buttons["Вставить ссылку"].exists)
         app.buttons["Cancel"].tap()
-        app.segmentedControls.buttons["System"].tap()
+        selectSettingsTab("System",in:app)
         let messages = app.buttons["Messages"]
         bringFullyIntoView(messages,in:app); messages.tap()
         XCTAssertTrue(app.staticTexts["No messages yet"].waitForExistence(timeout:10))
@@ -398,14 +410,14 @@ final class NavigationUITests: XCTestCase {
         let app = launch("empty")
         assertBottom(app, ["settings", "journal"])
         reviewCapture("settings-empty")
-        app.segmentedControls.buttons["Ключи"].tap()
+        selectSettingsTab("Ключи",in:app)
         app.buttons["Добавить ключ"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["inviteInput"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Отмена"].isHittable)
         reviewCapture("add-key")
         app.buttons["Отмена"].tap()
         assertBottom(app, ["settings", "journal"])
-        app.segmentedControls.buttons["Объекты"].tap()
+        selectSettingsTab("Объекты",in:app)
         app.buttons["Добавить объект"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["owner-object-kind"].firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.textFields["Название"].exists)
@@ -535,10 +547,10 @@ final class NavigationUITests: XCTestCase {
     }
     func testSoundSettingsAndBackupPasswordFormUseRealControlsWithoutExporting() {
         let app = launch("empty")
-        app.segmentedControls.buttons["Звуки"].tap()
+        selectSettingsTab("Звуки",in:app)
         XCTAssertTrue(app.sliders.firstMatch.waitForExistence(timeout:10))
         XCTAssertGreaterThan(app.switches.count,0); reviewCapture("sounds")
-        app.segmentedControls.buttons["Система"].tap()
+        selectSettingsTab("Система",in:app)
         let create = app.buttons["Создать копию"]
         bringIntoView(create,in:app); XCTAssertTrue(create.isHittable); create.tap()
         XCTAssertTrue(app.secureTextFields["Пароль копии"].waitForExistence(timeout:10))
@@ -571,7 +583,7 @@ final class NavigationUITests: XCTestCase {
     }
     func testBackupFilesExportImportAndWrongPasswordPreserveExistingAccess() {
         let app = launch("owner-objects")
-        app.segmentedControls.buttons["Система"].tap()
+        selectSettingsTab("Система",in:app)
         let create = app.buttons["Создать копию"]
         bringFullyIntoView(create,in:app); XCTAssertTrue(create.isHittable); create.tap()
         let password = app.secureTextFields["Пароль копии"]
@@ -686,7 +698,7 @@ final class NavigationUITests: XCTestCase {
         guard app.buttons["Перенести"].waitForExistence(timeout:30) else { XCTFail("The saved encrypted backup did not pass the correct password"); return }
         XCTAssertTrue(app.staticTexts["Своих серверов: 1; полученных ключей: 0."].exists)
         app.buttons["Отмена"].tap()
-        app.segmentedControls.buttons["Объекты"].tap()
+        selectSettingsTab("Объекты",in:app)
         XCTAssertTrue(app.staticTexts["Ворота во двор"].waitForExistence(timeout:10))
         assertBottom(app,["control","settings","guests","journal"])
     }
@@ -748,7 +760,7 @@ final class NavigationUITests: XCTestCase {
         let gone = XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in !remove.exists },object:remove)
         XCTAssertEqual(XCTWaiter.wait(for:[gone],timeout:5),.completed)
         assertBottom(app,["control","settings","journal"])
-        app.segmentedControls.buttons["Ключи"].tap()
+        selectSettingsTab("Ключи",in:app)
         XCTAssertTrue(app.descendants(matching:.any).matching(NSPredicate(format:"identifier BEGINSWITH %@","received-key-")).firstMatch.waitForExistence(timeout:5))
     }
     func testOrdinaryEmptyStartupAndThemeChangeKeepTheLiveRootInteractive() {
@@ -763,7 +775,7 @@ final class NavigationUITests: XCTestCase {
         if later.waitForExistence(timeout:5) { later.tap() }
         XCTAssertTrue(app.buttons["main-tab-settings"].waitForExistence(timeout:20))
         assertBottom(app,["settings","journal"])
-        app.segmentedControls.buttons["Система"].tap()
+        selectSettingsTab("Система",in:app)
         XCTAssertTrue(app.buttons["theme-light"].waitForExistence(timeout:10)); app.buttons["theme-light"].tap()
         reviewCapture("system")
         assertBottom(app,["settings","journal"])
@@ -979,7 +991,7 @@ final class NavigationUITests: XCTestCase {
         app.buttons["Скрыть объект"].tap()
         XCTAssertTrue(app.staticTexts["Пока нет объектов"].waitForExistence(timeout: 10))
         assertBottom(app, ["settings", "journal"])
-        app.segmentedControls.buttons["Ключи"].tap()
+        selectSettingsTab("Ключи",in:app)
         XCTAssertTrue(app.descendants(matching:.any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "received-key-")).firstMatch.waitForExistence(timeout: 10))
     }
     func testBLECreationStartsFromAddObjectAndKeepsItsName() {
@@ -1362,7 +1374,7 @@ final class NavigationUITests: XCTestCase {
     }
     func testServerRowsAndCompactAccountDialogStayInSystemAndCancelWithoutRegistration() {
         let app = launch("empty")
-        app.segmentedControls.buttons["Система"].tap()
+        selectSettingsTab("Система",in:app)
         let existing = app.buttons["server-select-entrixy.com"]
         bringFullyIntoView(existing,in:app)
         XCTAssertTrue(existing.waitForExistence(timeout:10))
@@ -1384,7 +1396,7 @@ final class NavigationUITests: XCTestCase {
 
     func testLocalResetRequiresTypedConfirmationAndDoesNotExposeOldAccess() {
         let app = launch("empty")
-        app.segmentedControls.buttons["Система"].tap()
+        selectSettingsTab("Система",in:app)
         let open = app.buttons["local-reset-open"]
         bringFullyIntoView(open,in:app); XCTAssertTrue(open.isHittable); open.tap()
         let confirmation = app.textFields["local-reset-confirmation"], erase = app.buttons["local-reset-erase"]
@@ -1428,7 +1440,7 @@ final class NavigationUITests: XCTestCase {
 
     func testEntryLockSettingsUseCompactCodeDialogsAndWrongCodeCannotDisableLock() {
         let app = launch("empty")
-        app.segmentedControls.buttons["Система"].tap()
+        selectSettingsTab("Система",in:app)
         let lock = app.descendants(matching:.any).matching(identifier:"entry-lock-toggle").firstMatch
         // iOS exposes the whole labelled row and its actual UISwitch as nested
         // Switch elements. Activate the real control, rather than the row's
