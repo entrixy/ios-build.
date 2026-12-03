@@ -562,7 +562,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
                     self.location.desiredAccuracy = policy.trip_id > 0 ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
                     // Obtain a new fix under the renewed lease, rather than upload
                     // the fix received while server authority was expired.
-                    if expiredBackgroundLease { self.lastFix = nil; self.location.stopUpdatingLocation() }
+                    if expiredBackgroundLease { self.location.stopUpdatingLocation() }
                     self.location.startUpdatingLocation()
                 }
                 else if !self.singleFix { self.location.stopUpdatingLocation() }
