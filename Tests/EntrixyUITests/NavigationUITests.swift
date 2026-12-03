@@ -242,7 +242,7 @@ final class NavigationUITests: XCTestCase {
             // reflow instead of keeping an index into the previous hierarchy.
             let containers = app.descendants(matching:.any).matching(scrollTypes).allElementsBoundByAccessibilityElement
             let automationScroll = app.scrollViews["automation-editor-scroll"]
-            let scopedAutomation = element.identifier.hasPrefix("automation-") && automationScroll.exists
+            let scopedAutomation = element.exists && element.identifier.hasPrefix("automation-") && automationScroll.exists
             let container = scopedAutomation ? automationScroll : (containers.last { view in
                 guard view.exists else { return false }
                 let frame = view.frame
@@ -264,7 +264,7 @@ final class NavigationUITests: XCTestCase {
             container.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:down ? 0.4 : 0.7))
                 .press(forDuration:0.05,thenDragTo:container.coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:down ? 0.7 : 0.4)))
         }
-        XCTFail("Element never became fully visible: " + element.identifier)
+        XCTFail("Element never became fully visible: " + (element.exists ? element.identifier : "target is not materialized"))
     }
     private func inspectObjectConditions(_ app:XCUIApplication) {
         setAutomationRule("location",to:true,in:app)

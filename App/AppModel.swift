@@ -1367,6 +1367,10 @@ final class AppModel: ObservableObject {
     }
 
     func refreshOwners() async {
+        // A later socket change may describe data committed after the current
+        // HTTP read started. Wait for that read, then fetch the requested state
+        // rather than silently dropping the event while ownerBusy is true.
+        await finishOwnerReadRefresh()
         guard storageReady, (foreground || retainedOwnerService), !ownerBusy else { return }
         ownerBusy = true; ownerReadRefreshInFlight = true
         defer { ownerBusy = false; ownerReadRefreshInFlight = false }

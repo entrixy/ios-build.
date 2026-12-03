@@ -1238,6 +1238,35 @@ extension OwnerAccountTests {
         try await Task.sleep(nanoseconds:50_000_000)
         XCTAssertTrue(f.control.phoneRequests.isEmpty,"A repeated signed press cannot become another background request")
     }
+    @MainActor func testLaterOwnerRefreshWaitsAndReadsTheNewServerStateWithoutMutatingOrDialing() async throws {
+        let f = try await pendingPhoneFixture()
+        defer { f.model.suspend(); f.control.suspend() }
+        var release:CheckedContinuation<Void,Never>?
+        var readNumber = 0
+        f.api.syncWait = { await withCheckedContinuation { release = $0 } }
+        f.api.syncHook = {
+            readNumber += 1
+            // The first HTTP snapshot predates an external pause. Only the
+            // second requested read can observe the newer owner-key state.
+            f.api.keyRows[0]["mode"] = readNumber == 1 ? "auto" : "off"
+        }
+        let mutations = f.api.keyMutations
+        let first = Task { @MainActor in await f.model.refreshOwners() }
+        try await waitForOwner { release != nil }
+        let firstReadCount = f.api.syncs
+        var secondFinished = false
+        let second = Task { @MainActor in await f.model.refreshOwners(); secondFinished = true }
+        try await Task.sleep(nanoseconds:20_000_000)
+        XCTAssertFalse(secondFinished,"A pending refresh must not be reported finished or discarded")
+        XCTAssertEqual(f.api.syncs,firstReadCount,"Do not race concurrent snapshots")
+        f.api.syncWait = nil; release?.resume()
+        await first.value; await second.value
+        XCTAssertEqual(f.api.syncs,firstReadCount+1)
+        XCTAssertEqual(f.model.owners.first?.issuedKeys?.first?.state,.paused)
+        XCTAssertEqual(f.api.keyMutations,mutations)
+        XCTAssertEqual(f.calls(),0); XCTAssertTrue(f.model.journal.isEmpty)
+    }
+
     @MainActor func testRequestedKeyRevocationWaitsForOwnerReadInsteadOfBeingSilentlyDiscarded() async throws {
         let f = try await pendingPhoneFixture()
         defer { f.model.suspend(); f.control.suspend() }
