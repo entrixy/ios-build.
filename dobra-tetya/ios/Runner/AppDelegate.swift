@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import Security
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -20,6 +21,31 @@ import UIKit
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DobraWorkspace") {
       registrar.register(WorkspaceFactory(messenger: registrar.messenger()), withId: "ru.tyotya.ios/workspace")
+      let vault = FlutterMethodChannel(name: "ru.tyotya/child-vault", binaryMessenger: registrar.messenger())
+      vault.setMethodCallHandler { call, result in
+        let query: [String: Any] = [kSecClass as String:kSecClassGenericPassword,
+          kSecAttrService as String:"ru.tyotya.child-v1",kSecAttrAccount as String:"session"]
+        switch call.method {
+        case "read":
+          var q=query; q[kSecReturnData as String]=true; q[kSecMatchLimit as String]=kSecMatchLimitOne
+          var data: CFTypeRef?; let status=SecItemCopyMatching(q as CFDictionary,&data)
+          if status == errSecItemNotFound { result(nil) }
+          else if status == errSecSuccess, let bytes=data as? Data { result(String(data:bytes,encoding:.utf8)) }
+          else { result(FlutterError(code:"CHILD_VAULT",message:"Не удалось прочитать подключение",details:nil)) }
+        case "write":
+          guard let token=call.arguments as? String, token.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else {
+            result(FlutterError(code:"CHILD_VAULT",message:"Неверный ключ",details:nil));return
+          }
+          let attrs:[String:Any]=[kSecValueData as String:Data(token.utf8),kSecAttrAccessible as String:kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+          var status=SecItemUpdate(query as CFDictionary,attrs as CFDictionary)
+          if status == errSecItemNotFound { status=SecItemAdd(query.merging(attrs){_,new in new} as CFDictionary,nil) }
+          if status == errSecSuccess { result(nil) } else { result(FlutterError(code:"CHILD_VAULT",message:"Не удалось сохранить подключение",details:nil)) }
+        case "delete":
+          let status=SecItemDelete(query as CFDictionary)
+          if status == errSecSuccess || status == errSecItemNotFound { result(nil) } else { result(FlutterError(code:"CHILD_VAULT",message:"Не удалось удалить подключение",details:nil)) }
+        default:result(FlutterMethodNotImplemented)
+        }
+      }
     }
   }
 }

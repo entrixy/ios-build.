@@ -12,6 +12,9 @@ void main() {
   setUp(() {
     methods.clear();
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('ru.tyotya/child-vault'), (call) async => null,
+    );
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform_views,
       (call) async {
         if (call.method == 'create') {

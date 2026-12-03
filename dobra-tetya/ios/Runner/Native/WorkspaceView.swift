@@ -202,6 +202,15 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url else { decisionHandler(.cancel); return }
+        if url.absoluteString == "dobra-child://connect" {
+            if OriginPolicy.trusted(web.url), let path = web.url?.path,
+               (path == "/login" || path == "/app/login"), navigationAction.sourceFrame.isMainFrame {
+                stopLocation()
+                PushHub.shared.logout()
+                channel.invokeMethod("childAccount", arguments: nil)
+            }
+            decisionHandler(.cancel); return
+        }
         // HTTPS child frames may display maps/payment widgets, but have no bridge.
         if navigationAction.targetFrame?.isMainFrame == false,
            url.scheme?.lowercased() == "https" {

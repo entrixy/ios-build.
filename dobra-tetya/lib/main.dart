@@ -1,3 +1,4 @@
+import 'child_account.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -27,7 +28,7 @@ class DobraTetya extends StatelessWidget {
       scaffoldBackgroundColor: backgroundColor,
       useMaterial3: true,
     ),
-    home: const NannyWorkspace(),
+    home: const ChildAccountShell(adult: NannyWorkspace()),
   );
 }
 
@@ -54,6 +55,7 @@ class _NannyWorkspaceState extends State<NannyWorkspace> {
     _channel = channel;
     channel.setMethodCallHandler((call) async {
       if (!mounted) return;
+      if (call.method == 'childAccount') { childAccountRequested.value = true; return; }
       if (call.method == 'state') {
         final state = Map<String, dynamic>.from(call.arguments as Map);
         _loadingTimer?.cancel();
