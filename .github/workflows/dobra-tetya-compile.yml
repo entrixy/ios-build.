@@ -1,0 +1,58 @@
+name: Dobrya Tetya iPhone compile 50
+on:
+  push:
+    branches: [codex/dobraya-tetya-ipa-50]
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: dobra-tetya
+jobs:
+  device-ipa:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install exact Flutter SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/flutter"
+          git -C "$RUNNER_TEMP/flutter" remote add origin https://github.com/flutter/flutter.git
+          git -C "$RUNNER_TEMP/flutter" fetch --depth 1 origin refs/tags/3.47.9:refs/tags/3.47.9
+          git -C "$RUNNER_TEMP/flutter" checkout --detach refs/tags/3.47.9
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = c197ca5199e9ee5661e865596c9c07294dfab51c
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdk_ready=0
+          for sdk_attempt in 1 2 3; do
+            if "$RUNNER_TEMP/flutter/bin/flutter" --version; then sdk_ready=1; break; fi
+            sleep 3
+          done
+          test "$sdk_ready" = 1
+      - name: Analyze and test release sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          flutter analyze
+          flutter test
+          node test/bridge_test.cjs
+          python3 test/config_preparation_test.py
+          python3 test/sideload_config_test.py
+          python3 test/release_preflight_test.py
+          mkdir -p .local-checks
+          swiftc ios/Runner/Native/OriginPolicy.swift native_tests/main.swift -o .local-checks/origin-tests
+          .local-checks/origin-tests
+      - name: Compile and validate arm64 iPhone IPA
+        shell: bash
+        run: python3 scripts/build_sideload_ipa.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: iphone-sideload-1.1.44-50-compile
+          path: |
+            dobra-tetya/build/ios/sideload/*.ipa
+            dobra-tetya/build/ios/sideload/result.json
+          retention-days: 14
+          if-no-files-found: error
