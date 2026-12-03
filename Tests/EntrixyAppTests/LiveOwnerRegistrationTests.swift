@@ -291,10 +291,19 @@ private final class LiveRegistrationStorage: StateStorage {
             await recipient.delegationInbox.accept()
             XCTAssertTrue(recipient.delegations.first?.sent == true)
             XCTAssertTrue(recipient.guests.isEmpty)
+            // The sender and recipient also process real socket updates.
+            // Wait for their current reads before issuing these ONE explicit
+            // checks; neither guard may silently discard the test's request.
+            let senderReadIdle = await eventually { !guest.passManager.busy && !guest.busy }
+            XCTAssertTrue(senderReadIdle,"The sender's existing delegation read must finish")
             await guest.passManager.reload()
             await owner.refreshOwners()
+            let recipientReadIdle = await eventually { !recipient.delegationInbox.busy && !recipient.busy }
+            XCTAssertTrue(recipientReadIdle,"The recipient's existing delivery read must finish")
             await recipient.delegationInbox.check(transferLink.id)
             await recipient.refresh()
+            let onwardReady = await eventually { recipient.guests.first?.objects.first?.label == "iOS live key audit" }
+            XCTAssertTrue(onwardReady,"Actual onward access must arrive: senderBusy=\(guest.passManager.busy), ownerBusy=\(owner.ownerBusy), recipientBusy=\(recipient.delegationInbox.busy), pendingParts=\(recipient.delegations.reduce(0) { $0 + $1.parts.count }), senderMessage=\(guest.passManager.message ?? "none"), recipientMessage=\(recipient.delegationInbox.message ?? "none")")
             let onward = try XCTUnwrap(recipient.guests.first)
             XCTAssertEqual(onward.objects.first?.label,"iOS live key audit")
             XCTAssertTrue(recipient.receivedDelegations.contains(where:{ $0.id == transferLink.id }))
