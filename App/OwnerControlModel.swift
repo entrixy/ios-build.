@@ -670,6 +670,11 @@ extension OwnerControlModel {
     /// live transport and a refusing dialer. Never present in a Release build.
     func capturePhoneRequest(_ json:[String:Any],server:String) {
         guard StageTwoCapture.current == .ownerPhoneRequest else { return }
+        // This synchronous simulator fixture represents an authenticated service
+        // delivery without starting a transport. Restore state before any task runs.
+        let wasActive = active
+        active = true
+        defer { active = wasActive }
         try? receivePhoneRequest(json,server:server)
     }
 }

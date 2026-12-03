@@ -13,11 +13,11 @@ struct WebhookConfigurationFields: View {
             TextField(ProductText.string("add_object_webhook_url_placeholder"), text: $url)
                 .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
         }
-        AppField(ProductText.string("add_object_webhook_secret")) {
+        AppField(ProductText.string("add_object_webhook_secret"),labelsContent:false) {
             HStack {
-                TextField("", text: $secret).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("webhook-signing-secret")
-                ClipboardCopyButton(secret,compact:true) { Image(systemName: "doc.on.doc") }
-                    .buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("btn_copy")).accessibilityIdentifier("webhook-copy-secret").disabled(secret.isEmpty)
+                TextField("", text: $secret).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityLabel(ProductText.string("add_object_webhook_secret")).accessibilityIdentifier("webhook-signing-secret")
+                ClipboardCopyButton(secret,compact:true,copyLabel:ProductText.string("btn_copy")) { Image(systemName: "doc.on.doc") }
+                    .buttonStyle(SquareIconActionStyle()).accessibilityIdentifier("webhook-copy-secret").disabled(secret.isEmpty)
             }
             Text(ProductText.string("add_object_webhook_secret_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
         }

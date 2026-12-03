@@ -15,13 +15,14 @@ private final class CompanyOwnerAPI: OwnerTransport {
     var mutations: [OwnerOperation] = []
     var beforeMutation: ((OwnerOperation,Data) -> Void)?
     var beforeClaim: (() -> Void)?
+    var syncWait: (() async -> Void)?
     var loseCreateReply = false, loseRevokeReply = false, mergeCreate = false
     var liveChannel: CompanyChannel?
     func register(server: String,accessCode: String) async throws -> OwnerCredentials { XCTFail("Company invitation must not register an owner"); throw BackupFailure.noAccess }
     func companyInvite(server: String,code: String) async throws -> KnownCompany { XCTAssertEqual(server,profile.server); return profile }
     func companyClaim(server: String,credentials: OwnerCredentials,code: String) async throws { beforeClaim?(); XCTAssertEqual(server,profile.server); claims.append(server) }
     func live(server: String,credentials: OwnerCredentials,fingerprint: String) throws -> OwnerLiveTransport { guard let liveChannel else { throw BackupFailure.noAccess }; return liveChannel }
-    func sync(server: String,credentials: OwnerCredentials,fingerprint: String) async throws -> Data { try JSONSerialization.data(withJSONObject:["numbers":rows,"keys":keys]) }
+    func sync(server: String,credentials: OwnerCredentials,fingerprint: String) async throws -> Data { await syncWait?(); return try JSONSerialization.data(withJSONObject:["numbers":rows,"keys":keys]) }
     func mutate(server: String,credentials: OwnerCredentials,fingerprint: String,operation: OwnerOperation,body: Data) async throws -> Data {
         mutations.append(operation); beforeMutation?(operation,body)
         let fields = try JSONSerialization.jsonObject(with:body) as! [String:Any]
@@ -161,6 +162,9 @@ private final class CompanyChannel: OwnerLiveTransport {
     }
     func testCompanyCallBeforeFreshRightsSnapshotCannotDialOrConsumeNonce() async throws {
         let (storage,api,app) = try fixture(granted:true); defer { app.suspend() }
+        var release: CheckedContinuation<Void,Never>?
+        api.syncWait = { await withCheckedContinuation { release = $0 } }
+        defer { api.syncWait = nil; release?.resume(); release = nil }
         let channel = CompanyChannel(); api.liveChannel = channel
         var dialed = 0
         let control = OwnerControlModel(app:app,dialer:{ _ in dialed += 1; return true })
@@ -172,8 +176,19 @@ private final class CompanyChannel: OwnerLiveTransport {
         let material = Data("delivery.example.\(ts).\(nonce).\(GuestCrypto.hash(Data(body.utf8)))".utf8)
         let sig = try GuestCrypto.signingKey(userKey:userKey).signature(for:material).base64EncodedString()
         channel.emit(["type":"do_call","call_id":"not-synced","number_id":7,"user_key_id":17,"press":["org":["domain":"delivery.example","ts":ts,"nonce":nonce,"body":body,"sig":sig]]])
-        try await Task.sleep(nanoseconds:30_000_000)
+        for _ in 0..<200 { if release != nil { break }; try await Task.sleep(nanoseconds:5_000_000) }
+        XCTAssertNotNil(release,"Incoming calls must await a fresh rights snapshot")
         XCTAssertTrue(control.phoneRequests.isEmpty); XCTAssertEqual(dialed,0)
         XCTAssertTrue(app.journal.isEmpty); XCTAssertTrue((storage.state?.usedOwnerPresses ?? [:]).isEmpty)
+        // A fresh server snapshot revokes this company. Neither the pending
+        // request nor its nonce may acquire authority while the read was held.
+        api.keys[0]["enabled"] = 0
+        api.syncWait = nil; let pending = release; release = nil; pending?.resume()
+        channel.emit(["type":"devices_online","device_ids":[42]])
+        for _ in 0..<200 { if control.onlineDevices["owner.invalid"]?.contains(42) == true { break }; try await Task.sleep(nanoseconds:5_000_000) }
+        XCTAssertEqual(control.onlineDevices["owner.invalid"],[42])
+        XCTAssertTrue(control.phoneRequests.isEmpty); XCTAssertEqual(dialed,0)
+        XCTAssertTrue(app.journal.isEmpty); XCTAssertTrue((storage.state?.usedOwnerPresses ?? [:]).isEmpty)
+        XCTAssertTrue(api.mutations.isEmpty)
     }
 }

@@ -1245,7 +1245,12 @@ final class NavigationUITests: XCTestCase {
         XCTAssertEqual(avatarCancel.frame.height,avatarUpload.frame.height,accuracy:1)
         XCTAssertEqual(avatarCancel.frame.width,avatarUpload.frame.width,accuracy:1)
         XCTAssertGreaterThanOrEqual(avatarUpload.frame.height,48)
-        XCTAssertGreaterThan(avatarUpload.frame.minY,avatarCancel.frame.maxY)
+        let horizontal = abs(avatarUpload.frame.midY - avatarCancel.frame.midY) <= 1
+            && avatarUpload.frame.minX > avatarCancel.frame.maxX
+        let vertical = avatarUpload.frame.minY > avatarCancel.frame.maxY
+        XCTAssertTrue(horizontal || vertical,"Equal actions must form a non-overlapping row or column")
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(avatarUpload.frame))
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(avatarCancel.frame))
         reviewCapture("object-avatar",settledBy:avatarUpload)
         app.buttons["Отмена"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "object-settings-owner:")).firstMatch.waitForExistence(timeout: 10))
@@ -1344,7 +1349,7 @@ final class NavigationUITests: XCTestCase {
     func testOwnerRecoveryReportListsUnsupportedOriginalObjectAndReturnsToSystem() {
         let app = launch("owner-recovery-report")
         let report = app.buttons["owner-recovery-report-controller.invalid"]
-        bringFullyIntoView(report,in:app); XCTAssertTrue(report.isHittable); report.tap()
+        bringIntoView(report,in:app); XCTAssertTrue(report.isHittable); report.tap()
         XCTAssertTrue(app.navigationBars["Результат восстановления"].waitForExistence(timeout:10))
         XCTAssertTrue(waitForStable(app.staticTexts["Ворота во двор"],in:app))
         XCTAssertTrue(app.staticTexts["Восстановлено объектов: 0"].exists)

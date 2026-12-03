@@ -158,7 +158,9 @@ private struct OwnerRecoveryActions: View {
             if let owner, let summary = try? OwnerRecoverySummary(owner:owner) {
                 NavigationLink { OwnerRecoveryReportScreen(summary:summary) } label: {
                     Text(ProductText.string("ios_recovery_report"))
-                }.accessibilityIdentifier("owner-recovery-report-" + server)
+                        .frame(maxWidth:.infinity,minHeight:48,alignment:.leading)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("owner-recovery-report-" + server)
             }
         }
     }

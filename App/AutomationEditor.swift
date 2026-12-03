@@ -165,8 +165,8 @@ private struct AutomationGeoFields: View {
                 }
                 Spacer()
                 if let lat = geometry.geoLat, let lon = geometry.geoLon {
-                    ClipboardCopyButton(String(format: "%.6f, %.6f", lat, lon),compact:true) { Image(systemName: "doc.on.doc") }
-                        .buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("btn_copy"))
+                    ClipboardCopyButton(String(format: "%.6f, %.6f", lat, lon),compact:true,copyLabel:ProductText.string("btn_copy")) { Image(systemName: "doc.on.doc") }
+                        .buttonStyle(SquareIconActionStyle())
                     if !readOnly {
                         Button(role: .destructive) { change { $0.geoLat = nil; $0.geoLon = nil } } label: { Image(systemName: "trash") }
                             .buttonStyle(SquareIconActionStyle(destructive:true)).accessibilityLabel(ProductText.string("btn_delete"))

@@ -5,11 +5,12 @@ import UIKit
 struct ClipboardCopyButton<Label: View>: View {
     let value: String
     let compact: Bool
+    let copyLabel: String?
     let label: () -> Label
     @State private var copied = false
     @State private var confirmation: Task<Void,Never>?
-    init(_ value: String, compact:Bool = false, @ViewBuilder label: @escaping () -> Label) {
-        self.value = value; self.compact = compact; self.label = label
+    init(_ value: String, compact:Bool = false, copyLabel:String? = nil, @ViewBuilder label: @escaping () -> Label) {
+        self.value = value; self.compact = compact; self.copyLabel = copyLabel; self.label = label
     }
     var body: some View {
         Button {
@@ -37,7 +38,8 @@ struct ClipboardCopyButton<Label: View>: View {
                 }
             } else { label() }
         }.accessibilityValue(copied ? ProductText.string("device_qr_copied") : "")
-            .overlay(alignment:.top) {
+            .modifier(CopyAccessibilityLabel(label:copyLabel))
+            .overlay(alignment:.topTrailing) {
                 if copied && compact {
                     Text(ProductText.string("device_qr_copied"))
                         .font(.footnote.weight(.semibold)).foregroundStyle(AppPalette.inkOnLight)
@@ -49,5 +51,13 @@ struct ClipboardCopyButton<Label: View>: View {
             .zIndex(copied ? 1 : 0)
             .onChange(of:value) { _ in confirmation?.cancel(); confirmation = nil; copied = false }
             .onDisappear { confirmation?.cancel(); confirmation = nil; copied = false }
+    }
+}
+
+private struct CopyAccessibilityLabel: ViewModifier {
+    let label: String?
+    @ViewBuilder func body(content: Content) -> some View {
+        if let label { content.accessibilityLabel(label) }
+        else { content }
     }
 }

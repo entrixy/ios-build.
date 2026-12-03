@@ -26,14 +26,16 @@ enum DesignMetrics {
 struct AppField<Content: View>: View {
     let title: String
     let content: Content
-    init(_ title: String, @ViewBuilder content: () -> Content) {
-        self.title = title; self.content = content()
+    let labelsContent: Bool
+    init(_ title: String, labelsContent: Bool = true, @ViewBuilder content: () -> Content) {
+        self.title = title; self.labelsContent = labelsContent; self.content = content()
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(AppTypography.detail.weight(.semibold)).foregroundStyle(Brand.secondaryInk)
                 .accessibilityHidden(true)
-            content.font(AppTypography.body).accessibilityLabel(Text(title))
+            if labelsContent { content.font(AppTypography.body).accessibilityLabel(Text(title)) }
+            else { content.font(AppTypography.body) }
         }.padding(.vertical, 4)
     }
 }
