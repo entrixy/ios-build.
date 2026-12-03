@@ -57,8 +57,8 @@ struct GuestBLELifetimeEditor: View {
                 Text(ProductText.string(keys[index])).font(.title2).frame(maxWidth: .infinity).accessibilityIdentifier("guest-ble-lifetime-value")
                 Slider(value: Binding(get: { Double(index) }, set: { seconds = BLETokenLifetime.levels[Int($0)] }),
                     in: 0...Double(BLETokenLifetime.levels.count-1), step: 1).accessibilityIdentifier("guest-ble-lifetime").tint(AppPalette.selected)
-                HStack { Text(ProductText.string(keys[0])); Spacer(); Text(ProductText.string(keys.last!)) }.font(.footnote)
-                Text(ProductText.string("guest_key_ttl_note")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                HStack { Text(ProductText.string(keys[0])); Spacer(); Text(ProductText.string(keys.last!)) }.font(AppTypography.footnote)
+                Text(ProductText.string("guest_key_ttl_note")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 Spacer(minLength: 0)
             }.padding(DesignMetrics.pageInset).background(Color(uiColor: .systemGroupedBackground))
                 .taskSheetTitle(ProductText.string("guest_key_ttl_title"))
@@ -105,7 +105,7 @@ struct GuestInvocationEditor: View {
                                 })).tint(AppPalette.selected).accessibilityIdentifier("guest-call-notification")
                             }
                         }.padding(16).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
-                        Text(ProductText.string("ios_call_guest_confirmation_required")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                        Text(ProductText.string("ios_call_guest_confirmation_required")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                     } else if object?.kind == "webhook" {
                         Toggle(ProductText.string("webhook_server_mode_title"), isOn: Binding(get: { object?.routing["webhook_mode"] == "server" }, set: { toServer in
                             if toServer { warning = true } else { Task { await setMode("phone") } }
@@ -148,7 +148,7 @@ struct GuestAccessFields: View {
                 Toggle(isOn:Binding(get:{ value.nativeOnly },set:{ change(native:$0) })) {
                     VStack(alignment:.leading,spacing:5) {
                         Text(ProductText.string("guests_native_only"))
-                        Text(ProductText.string("guests_native_only_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                        Text(ProductText.string("guests_native_only_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                     }
                 }.tint(AppPalette.selected)
             }
@@ -157,7 +157,7 @@ struct GuestAccessFields: View {
                 Toggle(isOn:Binding(get:{ value.depth > 0 },set:{ change(depth:$0 ? 1 : 0) })) {
                     VStack(alignment:.leading,spacing:5) {
                         Text(ProductText.string("guests_allow_delegate"))
-                        Text(ProductText.string("guests_allow_delegate_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                        Text(ProductText.string("guests_allow_delegate_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                     }
                 }.tint(AppPalette.selected).accessibilityIdentifier("delegation-enabled")
                 if value.depth > 0 {
@@ -174,7 +174,7 @@ struct GuestAccessFields: View {
                     if maxPool > 1 {
                         VStack(alignment:.leading,spacing:5) {
                             Text(ProductText.string("guests_pass_pool"))
-                            Text(ProductText.string("guests_pass_pool_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                            Text(ProductText.string("guests_pass_pool_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                         }
                         Stepper(value:Binding(get:{ value.pool },set:{ change(pool:$0) }),in:1...maxPool) {
                             HStack(spacing:12) {

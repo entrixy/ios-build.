@@ -84,7 +84,7 @@
 "add_object_webhook_mode_phone" = "A partir do seu telefone (privado)";
 "add_object_webhook_mode_server" = "A partir do servidor Entrixy (funciona sempre)";
 "add_object_webhook_secret" = "Segredo de assinatura";
-"add_object_webhook_secret_hint" = "O seu receptor usa este segredo para confirmar que a chamada foi enviada por você";
+"add_object_webhook_secret_hint" = "Um segredo para este objeto. Copie-o para o recetor ou para o campo Segredo da cancela de teste. Cada pedido é assinado automaticamente; não crie outro segredo no site.";
 "add_object_webhook_url" = "URL do dispositivo";
 "add_object_webhook_url_placeholder" = "https://device.local/open";
 "app_lock_hint" = "Ao abrir a aplicação, após um minuto em segundo plano e ao tocar no widget. A abertura automática funciona como sempre.";
@@ -1509,3 +1509,5 @@
 "ios_backup_replace_title" = "Substituir a cópia?";
 "ios_backup_replace_question" = "O arquivo “%1$@” já existe. Substituir pela nova cópia?";
 "ios_backup_replace" = "Substituir";
+
+"ios_sound_playback_failed" = "Não foi possível reproduzir o som. Verifique o volume da app e a saída de áudio do iPhone.";

@@ -115,13 +115,13 @@ extension AppModel {
         bleControl.suspend(); bleGuestControl.suspend(); ownerControl.suspend()
     }
     /// Called only at a real scene/background boundary, never to pretend that
-    /// the app is in foreground. Existing manual sessions are always stopped.
+    /// the app is in foreground. Physical actions remain gated; owner status sessions are retained.
     func enterBackground() {
         let eligible = storageAllowsAutomation && controlObjects.contains { entry in
             guard let context = try? automationContext(.object(entry.target)) else { return false }
             return context.template.geoEnabled || (context.isBLE && context.template.bleEnabled)
         }
-        suspend(preserveAutomation:eligible)
+        suspend(preserveAutomation:eligible,preserveServerConnections:true)
         backgroundMonitoring = eligible
         if eligible { automation.enterBackground() }
     }

@@ -15,11 +15,11 @@ struct WebhookConfigurationFields: View {
         }
         AppField(ProductText.string("add_object_webhook_secret")) {
             HStack {
-                TextField("", text: $secret).textInputAutocapitalization(.never).autocorrectionDisabled()
-                Button { UIPasteboard.general.string = secret } label: { Image(systemName: "doc.on.doc") }
-                    .buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("btn_copy")).disabled(secret.isEmpty)
+                TextField("", text: $secret).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("webhook-signing-secret")
+                ClipboardCopyButton(secret) { Image(systemName: "doc.on.doc") }
+                    .buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("btn_copy")).accessibilityIdentifier("webhook-copy-secret").disabled(secret.isEmpty)
             }
-            Text(ProductText.string("add_object_webhook_secret_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.string("add_object_webhook_secret_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
         }
         VStack(alignment: .leading, spacing: 4) {
             ObjectRadioChoice(title: ProductText.string("add_object_webhook_mode_phone"), selected: mode == "phone") { mode = "phone" }
@@ -28,7 +28,7 @@ struct WebhookConfigurationFields: View {
             }
         }
         VStack(alignment: .leading, spacing: 4) {
-            Text(ProductText.string("webhook_kind_title")).font(.subheadline.weight(.semibold))
+            Text(ProductText.string("webhook_kind_title")).font(AppTypography.detail.weight(.semibold))
             ObjectRadioChoice(title: ProductText.string("webhook_kind_pulse"), selected: !toggles) { toggles = false }
             ObjectRadioChoice(title: ProductText.string("webhook_kind_toggle"), selected: toggles) { toggles = true }
         }
@@ -63,7 +63,7 @@ struct ObjectRadioChoice: View {
             HStack(spacing: 12) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                     .foregroundStyle(selected ? AppPalette.selected : Brand.secondaryInk)
-                Text(title).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                Text(title).font(AppTypography.detail).frame(maxWidth: .infinity, alignment: .leading)
             }.foregroundStyle(Brand.ink).frame(minHeight: DesignMetrics.secondaryHeight).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel(title).accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -79,7 +79,7 @@ struct ObjectCameraFields: View {
         Toggle(isOn: $camera.enabled) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(ProductText.string("snap_title"))
-                Text(ProductText.string("snap_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("snap_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             }
         }.tint(AppPalette.selected).accessibilityIdentifier("object-camera-enabled")
         if camera.enabled {
@@ -89,10 +89,10 @@ struct ObjectCameraFields: View {
                     .accessibilityIdentifier("object-camera-url")
             }
             Text(ProductText.string(camera.url.isEmpty ? "snap_type_unknown" : video ? "snap_type_video" : "snap_type_jpeg"))
-                .font(.footnote).foregroundStyle(Brand.secondaryInk)
+                .font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 120))], spacing: 8) {
                 ForEach(["none", "basic", "bearer", "header"], id: \.self) { value in
-                    Button { camera.authType = value } label: { Text(ProductText.string("snap_auth_" + value)).font(.subheadline) }
+                    Button { camera.authType = value } label: { Text(ProductText.string("snap_auth_" + value)).font(AppTypography.detail) }
                         .buttonStyle(SelectedOptionStyle(selected:camera.authType == value))
                         .accessibilityAddTraits(camera.authType == value ? .isSelected : [])
                 }
@@ -111,7 +111,7 @@ struct ObjectCameraFields: View {
                 Text(ProductText.string("snap_interval",camera.intervalSec))
                 Slider(value:Binding(get:{ Double(camera.intervalSec) },set:{ camera.intervalSec=Int($0) }),in:0...30,step:1).tint(AppPalette.selected)
             }
-            Text(ProductText.string("snap_show_when_title")).font(.subheadline)
+            Text(ProductText.string("snap_show_when_title")).font(AppTypography.detail)
             ForEach(["always","call","nearby"],id:\.self) { value in
                 ObjectRadioChoice(title:ProductText.string("snap_when_"+value),selected:camera.showWhen == value) { camera.showWhen=value }
                     .accessibilityIdentifier("camera-show-"+value)
@@ -131,11 +131,11 @@ struct DeviceCredentialsSheet: View {
                 VStack(alignment:.leading,spacing:20) {
                     Text(ProductText.string("device_qr_body"))
                     AppField(ProductText.string("device_qr_code")) {
-                        Text(code.replacingOccurrences(of:"ENTX-DEV:",with:"")).font(.body.monospaced()).textSelection(.enabled).privacySensitive()
+                        Text(code.replacingOccurrences(of:"ENTX-DEV:",with:"")).font(AppTypography.body.monospaced()).textSelection(.enabled).privacySensitive()
                     }
-                    Button { UIPasteboard.general.string=code } label: { Label(ProductText.string("btn_copy"),systemImage:"doc.on.doc") }
+                    ClipboardCopyButton(code) { Label(ProductText.string("btn_copy"),systemImage:"doc.on.doc") }
                         .buttonStyle(SecondaryActionStyle())
-                    Text(ProductText.string("device_qr_server_note",server)).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                    Text(ProductText.string("device_qr_server_note",server)).font(AppTypography.detail).foregroundStyle(Brand.secondaryInk)
                     ShareLink(item:ProductText.string("device_code_share_fmt",code.replacingOccurrences(of:"ENTX-DEV:",with:""),server)) {
                         Label(ProductText.string("btn_share"),systemImage:"square.and.arrow.up")
                     }.buttonStyle(PrimaryActionStyle())

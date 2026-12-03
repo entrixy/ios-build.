@@ -171,6 +171,7 @@ final class AppModel: ObservableObject {
     private var watchers: [String: Task<Void, Never>] = [:]
     private var generations: [String: UUID] = [:]
     private var foreground = true
+    private var backgroundStatusSessions = false
     var isForeground: Bool { foreground }
     var storageAllowsAutomation: Bool { storageReady && pendingRestore == nil }
     var backgroundMonitoring = false
@@ -2069,7 +2070,7 @@ final class AppModel: ObservableObject {
         guard storageReady, !localDataErased else { return }
         if backgroundMonitoring { stopBackgroundCommand() }
         backgroundMonitoring = false; backgroundActionScope = nil
-        foreground = true
+        foreground = true; backgroundStatusSessions = false
         scheduleOwnerSettingsRefresh()
         automation.resume()
         if ownerBusy && busy { return }
@@ -2083,7 +2084,7 @@ final class AppModel: ObservableObject {
         delegationInbox.resume()
     }
 
-    func suspend(preserveAutomation: Bool = false) {
+    func suspend(preserveAutomation: Bool = false, preserveServerConnections: Bool = false) {
         backupRestoreGeneration = UUID()
         ownerRecovery.pause()
         backgroundMonitoring = false; backgroundActionScope = nil
@@ -2100,11 +2101,12 @@ final class AppModel: ObservableObject {
         automaticPermits.removeAll()
         ownerSettingsTask?.cancel(); ownerSettingsTask = nil; ownerSettingsTaskGeneration = nil
         delegationInbox.suspend()
-        ownerControl.suspend()
-        pauseGuestSessions()
+        if preserveServerConnections { ownerControl.pauseForBackground() }
+        else { ownerControl.suspend() }
+        pauseGuestSessions(preserveConnections:preserveServerConnections)
     }
 
-    private func pauseGuestSessions() {
+    private func pauseGuestSessions(preserveConnections: Bool = false) {
         blePairing.suspend()
         bleControl.suspend()
         bleGuestControl.suspend()
@@ -2113,11 +2115,14 @@ final class AppModel: ObservableObject {
         authorizedIntent = nil; activeOwnerAction = nil
         foreground = false
         resumeRequested = false
-        for id in Array(actionLinks.keys) { stopActions(id) }
-        generations.removeAll()
-        watchers.values.forEach { $0.cancel() }
-        watchers.removeAll()
-        for key in Array(connections.keys) where connections[key] != .unavailable { connections[key] = .offline }
+        backgroundStatusSessions = preserveConnections
+        if !preserveConnections {
+            for id in Array(actionLinks.keys) { stopActions(id) }
+            generations.removeAll()
+            watchers.values.forEach { $0.cancel() }
+            watchers.removeAll()
+            for key in Array(connections.keys) where connections[key] != .unavailable { connections[key] = .offline }
+        }
     }
 
     func connection(for id: String) -> GuestConnection { connections[id] ?? .offline }
@@ -2270,7 +2275,11 @@ final class AppModel: ObservableObject {
             var bundle = initialBundle
             var bound = bindingVerified
             var delay: UInt64 = 1
-            while !Task.isCancelled && self.foreground && self.generations[entry.id] == generation {
+            while !Task.isCancelled && (self.foreground || self.backgroundStatusSessions) && self.generations[entry.id] == generation {
+                if !self.foreground {
+                    do { try await Task.sleep(nanoseconds:1_000_000_000) } catch { return }
+                    continue
+                }
                 do {
                     self.connections[entry.id] = .connecting
                     let fingerprint = GuestCrypto.hash(self.identity + Data(entry.invite.server.utf8))
@@ -2278,7 +2287,7 @@ final class AppModel: ObservableObject {
                         if !bound { try await self.api.bind(invite: entry.invite, fingerprint: fingerprint); bound = true }
                         bundle = try await self.api.bundle(invite: entry.invite, fingerprint: fingerprint)
                     }
-                    guard !Task.isCancelled, self.foreground, self.generations[entry.id] == generation,
+                    guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions), self.generations[entry.id] == generation,
                           let currentBundle = bundle else { return }
                     try self.rememberGuestNetworkRestrictions(bundle:currentBundle,id:entry.id)
                     let live = try self.api.live(invite: entry.invite, fingerprint: fingerprint)
@@ -2301,7 +2310,7 @@ final class AppModel: ObservableObject {
                         if self.actionLinks[entry.id] === actionLink { self.stopActions(entry.id) }
                     }
                     for try await frame in live.frames {
-                        guard !Task.isCancelled, self.foreground, self.generations[entry.id] == generation else { return }
+                        guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions), self.generations[entry.id] == generation else { return }
                         let event = try GuestEvent.decode(frame)
                         switch event {
                         case .snapshot(let data, let paused):
@@ -2363,7 +2372,7 @@ final class AppModel: ObservableObject {
                         }
                     }
                 } catch {
-                    guard !Task.isCancelled, self.foreground, self.generations[entry.id] == generation else { return }
+                    guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions), self.generations[entry.id] == generation else { return }
                     let code = (error as? GuestAPI.Failure)?.code ?? (error is KeychainStore.Failure ? "storage_error" : "connection_failed")
                     self.syncFailure = self.safeDiagnosticCode(code)
                     if self.stopForNativePolicyRefusal(guestID:entry.id,reason:code) { return }
@@ -2380,7 +2389,7 @@ final class AppModel: ObservableObject {
                     // A read connection may reconnect; no actions are queued or replayed.
                     bundle = nil
                 }
-                guard !Task.isCancelled, self.foreground, self.generations[entry.id] == generation else { return }
+                guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions), self.generations[entry.id] == generation else { return }
                 self.connections[entry.id] = .offline
                 self.writePreviewStatus()
                 do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) } catch { return }
@@ -2767,7 +2776,7 @@ extension AppModel {
                     throw ActionDenied.message("Предыдущий запрос ещё не завершён.")
                 }
             } else if object.kind != "call" {
-                guard ownerControl.readyForTap(server: server) else { throw ActionDenied.message("Нет готового соединения или предыдущий запрос ещё не завершён.") }
+                guard ownerControl.readyForTap(server: server) else { throw ActionDenied.message(ownerControl.hasPendingAction(server:server) ? "Предыдущий запрос ещё не завершён." : ProductText.string("ios_no_connection")) }
                 if object.kind == "device" {
                     guard object.wrappedSocketSecret != nil else { throw ActionDenied.message("Контроллеру нужна защищённая настройка перед открытием.") }
                     guard let device = object.routing["device_id_ref"].flatMap(Int.init),

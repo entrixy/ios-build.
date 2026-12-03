@@ -25,7 +25,6 @@ struct ObjectAvatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.25))
-            .overlay(RoundedRectangle(cornerRadius:size * 0.25).strokeBorder(Color(uiColor:.systemGray4),lineWidth:1))
             .accessibilityHidden(true)
     }
 }
@@ -46,7 +45,6 @@ struct OwnerObjectAvatar: View {
             } else { Image("object-\(index + 1)").resizable().scaledToFill() }
         }.frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: size * 0.25))
-            .overlay(RoundedRectangle(cornerRadius:size * 0.25).strokeBorder(Color(uiColor:.systemGray4),lineWidth:1))
             .accessibilityHidden(true)
     }
 }

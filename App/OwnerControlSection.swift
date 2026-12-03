@@ -24,7 +24,7 @@ struct OwnerPhoneRequestDialog: View {
                             .accessibilityIdentifier("owner-phone-request-description")
                     }
                     if object.kind == "call" {
-                        Text(ProductText.string("ios_call_question")).font(.headline)
+                        Text(ProductText.string("ios_call_question")).font(AppTypography.heading)
                     }
 
                 }
@@ -51,7 +51,10 @@ struct OwnerCatalogControlCard: View {
     let object: OwnerObject
     private var entry: CatalogObject { .owned(owner, object) }
     var body: some View {
-        ObjectControlCard(automation:app.automation,entry:entry,accessibilityText:app.objectLabel(entry)+ProductText.string("ios_control_accessibility_suffix"),action:{
+        ObjectControlCard(automation:app.automation,entry:entry,accessibilityText:app.objectLabel(entry)+ProductText.string("ios_control_accessibility_suffix"),
+            status:app.ownerActionRejections[object.id]?.message ?? ble.messages[object.id] ?? control.messages[object.id],
+            statusLevel:app.ownerActionRejections[object.id] != nil ? "error" :
+                (ble.messages[object.id] != nil ? ble.messageLevels[object.id] ?? "error" : control.messageLevels[object.id] ?? "error"),action:{
             guard let intent = app.ownerActionIntent(server: owner.server, objectID: object.id) else { return false }
             if intent.policy.confirmation || intent.policy.authentication != nil { app.actionPrompt = .owner(intent) }
             else { Task { await app.execute(intent) } }
@@ -60,13 +63,9 @@ struct OwnerCatalogControlCard: View {
             HStack(spacing: 16) {
                 CatalogStatusAvatar(entry: entry, control: control)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(app.objectLabel(entry)).font(.headline).foregroundStyle(.primary)
+                    Text(app.objectLabel(entry)).font(AppTypography.heading).foregroundStyle(.primary)
                     ObjectSourceLabel(entry: entry)
-                    if let rejection = app.ownerActionRejections[object.id] {
-                        Text(ProductText.systemMessage(rejection.message)).font(.subheadline).foregroundStyle(.red)
-                    }
-                    if let message = ble.messages[object.id] { Text(ProductText.systemMessage(message)).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
-                    if let message = control.messages[object.id] { Text(ProductText.systemMessage(message)).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
+
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }

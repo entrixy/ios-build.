@@ -61,7 +61,7 @@ private struct PassedGuestCard: View {
             if expanded {
                 CenteredIconActions {
                     GuestIconButton("gearshape",label:ProductText.string("guests_edit_desc"),action:edit)
-                    GuestIconButton("doc.on.doc",label:ProductText.string("btn_copy")) { UIPasteboard.general.string = record.link?.url }.disabled(record.link == nil)
+                    ClipboardCopyButton(record.link?.url ?? "") { Image(systemName:"doc.on.doc") }.buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("btn_copy")).disabled(record.link == nil)
                     GuestIconButton("qrcode",label:"QR") { showingQR = true }.disabled(record.link == nil)
                     if let link = record.link {
                         ShareLink(item:link.url) { Image(systemName:"square.and.arrow.up").resizable().scaledToFit().frame(width:24,height:24) }

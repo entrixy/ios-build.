@@ -17,7 +17,7 @@ struct TaskSheetHeader<Trailing:View>: View {
     @ViewBuilder var trailing: () -> Trailing
     var body: some View {
         HStack(spacing:12) {
-            Text(title).font(.title2.weight(.semibold))
+            Text(title).font(.headline.weight(.semibold))
                 .fixedSize(horizontal:false,vertical:true)
                 .frame(maxWidth:.infinity,alignment:.leading)
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier(identifier)
@@ -43,7 +43,7 @@ private struct TaskSheetTitle<Trailing:View>: ViewModifier {
         } else { content }
     }
     func body(content:Content) -> some View {
-        inset(content).toolbar(.hidden,for:.navigationBar)
+        inset(content).font(AppTypography.body).toolbar(.hidden,for:.navigationBar)
             .safeAreaInset(edge:.top,spacing:0) {
                 TaskSheetHeader(title:title,identifier:identifier,trailing:trailing)
             }

@@ -567,6 +567,52 @@ final class OwnerAccountTests: XCTestCase {
         XCTAssertEqual(model.journal.first?.result, "Actual recording response")
     }
 
+    @MainActor func testBackgroundRetainsAuthenticatedStatusWithoutAllowingPhysicalCommand() async throws {
+        let storage = OwnerMemoryStorage(), api = RecordingOwnerAPI()
+        let model = AppModel(storage:storage,ownerAPI:api)
+        _ = await model.addOwner(server:"owner.invalid",accessCode:"")
+        let channel = RecordingOwnerChannel(); api.liveChannel = channel
+        model.ownerControl.resume(); defer { model.ownerControl.suspend() }
+        try await waitForOwner { model.ownerControl.readyForTap(server:"owner.invalid") }
+        model.enterBackground()
+        XCTAssertEqual(model.ownerControl.connections["owner.invalid"],.connected)
+        XCTAssertFalse(model.canManageGuestAccess)
+        XCTAssertFalse(model.ownerControl.readyForTap(server:"owner.invalid"))
+        channel.emit(["type":"devices_online","device_ids":[9]])
+        try await waitForOwner { model.ownerControl.onlineDevices["owner.invalid"] == [9] }
+        XCTAssertTrue(channel.writes.isEmpty)
+    }
+
+    @MainActor func testRestoredObjectEditorRequiresFreshRevisionBeforeServerModeChange() async throws {
+        let storage = OwnerMemoryStorage(), api = RecordingOwnerAPI()
+        let model = AppModel(storage:storage,ownerAPI:api)
+        _ = await model.addOwner(server:"owner.invalid",accessCode:"")
+        _ = await model.createOwnerObject(server:"owner.invalid",label:"Restored webhook",kind:"webhook",phone:"",url:"https://actuator.invalid/open",secret:"same-object-secret",claimCode:"",webhookMode:"phone")
+        var state = try XCTUnwrap(storage.state)
+        state.owners![0].objects![0].revision = nil
+        storage.state = state
+        let restored = AppModel(storage:storage,ownerAPI:api); defer { restored.suspend() }
+        let staleObject = try XCTUnwrap(restored.owners.first?.objects?.first)
+        let staleDraft = try OwnerObjectEdit(object:staleObject,masterKey:restored.owners[0].masterKey)
+        XCTAssertNil(staleDraft.revision)
+        await restored.refreshOwners()
+        let freshObject = try XCTUnwrap(restored.owners.first?.objects?.first)
+        XCTAssertNotNil(freshObject.revision)
+        var draft = try OwnerObjectEdit(object:freshObject,masterKey:restored.owners[0].masterKey)
+        draft.webhookMode = "server"
+        XCTAssertEqual(draft.webhookSecret,"same-object-secret")
+        api.beforeMutation = { operation,body in
+            if operation == .update {
+                let request = try! JSONSerialization.jsonObject(with:body) as! [String:Any]
+                XCTAssertEqual(request["data_cipher_ts_check"] as? Int64,freshObject.revision)
+                XCTAssertEqual(request["webhook_mode"] as? String,"server")
+                XCTAssertEqual(request["webhook_secret"] as? String,"same-object-secret")
+            }
+        }
+        let saved = await restored.updateOwnerObject(server:"owner.invalid",objectID:freshObject.id,draft:draft)
+        XCTAssertTrue(saved)
+    }
+
     @MainActor func testBackgroundCancelsOwnerCommandWithoutReplay() async throws {
         let storage = OwnerMemoryStorage(), api = RecordingOwnerAPI()
         let model = AppModel(storage: storage, ownerAPI: api)

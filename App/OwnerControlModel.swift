@@ -19,6 +19,7 @@ struct OwnerPhoneRequest: Identifiable {
 final class OwnerControlModel: ObservableObject {
     @Published private(set) var connections: [String: GuestConnection] = [:]
     @Published private(set) var messages: [UUID: String] = [:]
+    @Published private(set) var messageLevels: [UUID:String] = [:]
     @Published private(set) var phoneRequests: [OwnerPhoneRequest] = [] {
         didSet { app.ownerGuestRequestPending = !phoneRequests.isEmpty }
     }
@@ -61,7 +62,7 @@ final class OwnerControlModel: ObservableObject {
         }
     }
     func readyForTap(server: String) -> Bool {
-        active && links[server]?.authenticated == true && links[server]?.attempt == nil
+        active && app.canManageGuestAccess && links[server]?.authenticated == true && links[server]?.attempt == nil
     }
     private final class Link {
         let live: OwnerLiveTransport
@@ -127,6 +128,18 @@ final class OwnerControlModel: ObservableObject {
         positions.removeValue(forKey:server); onlineDevices.removeValue(forKey:server)
         if unavailable { connections[server] = .unavailable } else { connections.removeValue(forKey:server) }
     }
+    /// Keep authenticated read sessions while iOS grants execution time. Commands
+    /// remain gated by AppModel.foreground; a disconnect never replays an action.
+    func pauseForBackground() {
+        webhookTasks.values.forEach { $0.cancel() }
+        webhookPositionTasks.values.forEach { $0.cancel() }
+        webhookPositionTasks.removeAll(); webhookPositionGeneration.removeAll()
+        for (id,task) in notifyPhoneTasks { task.cancel(); notices.remove(id:id) }
+        notifyPhoneTasks.removeAll()
+        requestExpiryTasks.values.forEach { $0.cancel() }; requestExpiryTasks.removeAll()
+        phoneRequests.forEach { notices.remove(id:$0.id) }; phoneRequests.removeAll()
+    }
+
     func suspend() {
         active = false
         webhookTasks.values.forEach { $0.cancel() }
@@ -155,6 +168,12 @@ final class OwnerControlModel: ObservableObject {
                 while !Task.isCancelled {
                     guard let self, self.active, self.generations[server] == generation,
                           let owner = self.app.owners.first(where: { $0.server == server && $0.ownershipLost != true && $0.recoveryPlan == nil }) else { return }
+                    // Do not create reconnect loops while the OS has suspended
+                    // foreground use. resume() restores normal reconnection.
+                    if !self.app.canManageGuestAccess {
+                        try? await Task.sleep(nanoseconds:1_000_000_000)
+                        continue
+                    }
                     self.positions.removeValue(forKey: server)
                     self.onlineDevices.removeValue(forKey: server)
                     self.connections[server] = .connecting
@@ -204,7 +223,8 @@ final class OwnerControlModel: ObservableObject {
               let owner = app.owners.first(where: { $0.server == server }),
               let object = owner.objects?.first(where: { $0.id == objectID }), let numberID = object.numberID,
               object.pending == nil, object.available != false, let link = links[server], link.authenticated, link.attempt == nil else {
-            messages[objectID] = "Нет готового соединения или предыдущий запрос ещё не завершён."
+            messageLevels[objectID] = "danger"
+            messages[objectID] = links[server]?.attempt != nil ? "Предыдущий запрос ещё не завершён." : ProductText.string("ios_no_connection")
             return
         }
         guard app.ownerManualActionAllowed(object, server: server, action: action) else { return }
@@ -221,15 +241,18 @@ final class OwnerControlModel: ObservableObject {
         app.noteAutomationAttempt(.owned(server:server,objectID:objectID))
             let attempt = Attempt(objectID: objectID, journalID: entry.id, actionKey: actionKey, command: command, object: object, automatic: app.automaticPermits[.owned(server:server,objectID:objectID)])
             link.attempt = attempt
+            messageLevels[objectID] = "info"
             messages[objectID] = "Запрос отправляется"
             attempt.timeout = Task { [weak self, weak link] in
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
                 guard !Task.isCancelled, let self, let link, self.links[server] === link else { return }
+                self.messageLevels[objectID] = "danger"
                 self.messages[objectID] = "Результат не получен. Автоматического повтора не будет."
                 link.live.close()
             }
             try await link.live.sendAction(frame)
         } catch {
+            messageLevels[objectID] = "danger"
             messages[objectID] = "Не удалось получить результат команды. Автоматического повтора не будет."
             links[server]?.live.close()
             messages[objectID] = object.kind == "device" && object.wrappedSocketSecret == nil
@@ -303,6 +326,7 @@ final class OwnerControlModel: ObservableObject {
                   let callID = json["call_id"] as? String, !callID.isEmpty else { return }
             if let expected = attempt.callID, expected != callID { throw GuestCrypto.Failure.invalidEnvelope }
             attempt.callID = callID
+            messageLevels[attempt.objectID] = "info"
             messages[attempt.objectID] = "Запрос передан; ожидаем результат"
             if let early = attempt.earlyStatuses.removeValue(forKey: callID) {
                 try await receive(JSONSerialization.data(withJSONObject: early), server: server, link: link)
@@ -328,6 +352,7 @@ final class OwnerControlModel: ObservableObject {
             }
             guard callID == attempt.callID else { return }
             let level = json["level"] as? String ?? "info"
+            messageLevels[attempt.objectID] = level
             messages[attempt.objectID] = message
             // Only an actual controller/server response changes the durable result.
             if app.journal.contains(where: { $0.id == attempt.journalID }) { app.actionResult(actionKey: attempt.actionKey, result: message, level: level, replace: true) }
@@ -335,6 +360,7 @@ final class OwnerControlModel: ObservableObject {
         } else if type == "error", let reason = json["reason"] as? String,
                   ["device_offline", "forbidden", "not_device", "not_webhook", "rate_limit", "rate_limited"].contains(reason) {
             let message = reason == "device_offline" ? "Контроллер не в сети" : "Сервер отклонил запрос"
+            messageLevels[attempt.objectID] = "danger"
             messages[attempt.objectID] = message
             let correlated = json["number_id"] as? Int == attempt.command.numberID
                 || (attempt.callID != nil && json["call_id"] as? String == attempt.callID)
@@ -538,6 +564,7 @@ final class OwnerControlModel: ObservableObject {
         do {
             let result = try await task.value
             let message = result.message ?? ProductText.string(result.level == "success" ? "ble_st_opened" : "webhook_failed")
+            messageLevels[objectID] = result.level
             messages[objectID] = message
             app.actionResult(actionKey: actionKey, result: message, level: result.level, replace: true)
             let position = result.positionAfter(action: action, toggles: toggles)

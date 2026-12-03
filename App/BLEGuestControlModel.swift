@@ -5,6 +5,7 @@ import EntrixyCore
 @MainActor final class BLEGuestControlModel: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var messages: [String: String] = [:]
+    @Published private(set) var messageLevels: [String:String] = [:]
     private unowned let app: AppModel
     private let transport: any BLECentralTransport
     private var generation = UUID()
@@ -32,6 +33,7 @@ import EntrixyCore
         var actionKey: String?
         do {
             let grant = try app.guestBLEMaterial(intent)
+            messageLevels[key] = "info"
             messages[key] = "Поиск Bluetooth-контроллера…"
             let found = try await transport.scan(seconds: 5)
             guard generation == current else { throw BLETransportFailure.cancelled }
@@ -43,7 +45,7 @@ import EntrixyCore
                 if payload.count == 24, let stateKey = grant.stateKey { return (try? BLECrypto.state(payload, stateKey: stateKey)) != nil }
                 return true
             }.sorted { $0.rssi > $1.rssi }
-            guard let discovery = matching.first else { messages[key] = "Контроллер не найден. Поднесите iPhone ближе и разбудите его."; return }
+            guard let discovery = matching.first else { messageLevels[key] = "error"; messages[key] = "Контроллер не найден. Поднесите iPhone ближе и разбудите его."; AppSoundCenter.shared.play(.error); return }
             if intent.automatic {
                 guard let bytes = discovery.manufacturerPayload else { throw BLETransportFailure.invalidValue }
                 let observation = try AuthenticatedBLEObservation.guest(payload:bytes,grant:grant,epoch:UInt64(max(0,Date().timeIntervalSince1970)))
@@ -60,7 +62,8 @@ import EntrixyCore
             for decision in decisions.prefix(16) {
                 guard generation == current, uptime() - maintenanceStarted < 20, app.isBLEGuestAuthorized(intent.id) else { throw BLETransportFailure.cancelled }
                 guard try app.guestBLERevocations(intent).contains(where: { $0.id == decision.id && $0.version == decision.version && $0.signature == decision.signature }) else { throw BLETransportFailure.cancelled }
-                messages[key] = "Передача настроек доступа контроллеру…"
+                messageLevels[key] = "info"
+            messages[key] = "Передача настроек доступа контроллеру…"
                 try await connection.write(decision.frame, to: BLECrypto.revokeCharacteristic)
                 let code = try await wait(connection.results, family: .revoke)
                 guard code == 0x40 || code == 0x41 else { throw BLETransportFailure.invalidValue }
@@ -94,17 +97,20 @@ import EntrixyCore
             actionKey = try app.beginBLEGuestAction(intent, proofHash: proof)
             guard generation == current,
                   app.allowsAction(.received(guestID:intent.guestID,objectID:intent.object.id),automatic:intent.automatic) else { throw BLETransportFailure.cancelled }
+            messageLevels[key] = "info"
             messages[key] = "Отправка одного импульса…"
             try await connection.write(frame, to: BLECrypto.fireCharacteristic)
             guard generation == current else { await connection.close(); return }
             if hasResults {
                 let code = try await wait(connection.results, family: .fire)
                 guard generation == current, let result = session.receive(code) else { throw BLETransportFailure.cancelled }
+                messageLevels[key] = result.succeeded ? "success" : "error"
                 messages[key] = result.message
                 if let actionKey { app.actionResult(actionKey: actionKey, result: result.message, level: result.succeeded ? "success" : "error", replace: true) }
             } else {
                 let text = "Запись отправлена. Эта версия контроллера не подтверждает результат команды."
-                messages[key] = text
+                messageLevels[key] = "warning"
+            messages[key] = text
                 if let actionKey { app.actionResult(actionKey: actionKey, result: text, level: "warning", replace: true) }
             }
             await connection.close()
@@ -113,6 +119,7 @@ import EntrixyCore
             guard generation == current else { return }
             let text = actionKey == nil ? "Bluetooth-команда не отправлена. " + error.localizedDescription
                 : "Результат Bluetooth-команды неизвестен. Автоматического повтора не будет."
+            messageLevels[key] = "warning"
             messages[key] = text
             if let actionKey { app.actionResult(actionKey: actionKey, result: text, level: "warning", replace: true) }
         }

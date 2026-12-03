@@ -134,6 +134,11 @@ private final class LiveRegistrationStorage: StateStorage {
         var phase = "registration"
         do {
             let connected = await owner.ensureOwnerAccess(server:host); XCTAssertTrue(connected)
+            // Real host_ok is required: HTTP registration alone concealed the
+            // binary WebSocket hello defect on physical iPhones. No actuation.
+            owner.ownerControl.resume()
+            let socketReady = await eventually { owner.ownerControl.readyForTap(server:host) }
+            XCTAssertTrue(socketReady, "Owner WebSocket must authenticate with the actual server")
             let created = await owner.createOwnerObject(server:host,label:"iOS live key audit",kind:"call",phone:"+12025550123",url:"",secret:"",claimCode:"")
             XCTAssertTrue(created)
             let object = try XCTUnwrap(owner.owners.first?.objects?.first)

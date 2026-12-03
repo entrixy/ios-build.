@@ -1053,6 +1053,25 @@ final class NavigationUITests: XCTestCase {
         app.buttons["Закрыть"].tap()
         XCTAssertTrue(app.buttons["owner-object-automation"].waitForExistence(timeout: 10))
     }
+    func testWebhookCopyAcknowledgesPasteboardAndServerModeKeepsSaveAvailable() {
+        let app = launch("owner-expanded")
+        app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","object-edit-owner:")).firstMatch.tap()
+        let copy = app.buttons["webhook-copy-secret"]
+        XCTAssertTrue(copy.waitForExistence(timeout:10))
+        bringFullyIntoView(copy,in:app); copy.tap()
+        XCTAssertTrue(app.staticTexts["Скопировано"].waitForExistence(timeout:5))
+        XCTAssertEqual(app.textFields["webhook-signing-secret"].value as? String,"public-capture-secret")
+        let phone = app.buttons["С вашего телефона (приватно)"]
+        bringFullyIntoView(phone,in:app); phone.tap()
+        let server = app.buttons["С сервера Entrixy (работает всегда)"]
+        bringFullyIntoView(server,in:app); server.tap()
+        XCTAssertTrue(app.staticTexts["Вызывать с сервера"].waitForExistence(timeout:5))
+        app.buttons["ОК"].tap()
+        let save = app.buttons["owner-object-save"]
+        bringFullyIntoView(save,in:app)
+        XCTAssertTrue(save.isEnabled)
+        // No real webhook or object mutation is sent by this presentation test.
+    }
     func testObjectCameraSettingsStayInsideEditorWhileScrolling() {
         let app=launch("owner-expanded")
         app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","object-edit-owner:")).firstMatch.tap()

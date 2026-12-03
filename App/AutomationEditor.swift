@@ -18,7 +18,7 @@ struct AutomationEditor: View {
                 if let c = context {
                     VStack(alignment: .leading, spacing: 14) {
                         if !(c.incoming && c.template.combineLevel == .force) { activation(c) }
-                        Text(text("automation_rules_header")).font(.headline)
+                        Text(text("automation_rules_header")).font(AppTypography.heading)
                         if c.isBLE {
                             rule(c, title: "BLE", symbol: "wave.3.right", enabled: \.bleEnabled, level: \.bleLevel) {
                                 Text(ProductText.string("guest_auto_radius_fmt", max(1,c.template.bleRadiusM)))
@@ -38,7 +38,7 @@ struct AutomationEditor: View {
                                 change { $0.timeEntries = rows }
                             }
                         }
-                        Text(text("automation_section_before")).font(.headline).padding(.top, 8)
+                        Text(text("automation_section_before")).font(AppTypography.heading).padding(.top, 8)
                         rule(c, title: text("automation_rule_auth"), symbol: "person.badge.key", enabled: \.authEnabled, level: \.authLevel) {
                             Text(text("automation_auth_code"))
                         }
@@ -71,7 +71,7 @@ struct AutomationEditor: View {
     private func activation(_ c: AutomationSettingsContext) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(text("automation_combine_header")).font(.headline)
+                Text(text("automation_combine_header")).font(AppTypography.heading)
                 Spacer()
                 if c.issued { levelMenu(c.template.combineLevel) { level in change { $0.combineLevel = level } } }
             }
@@ -99,7 +99,7 @@ struct AutomationEditor: View {
                     .background(value ? (c.issued ? color(decision).opacity(0.16) : AppPalette.selectedSurface) : Color(uiColor:.systemGray6), in: Circle())
                     .foregroundStyle(value ? (c.issued ? color(decision) : AppPalette.selected) : Brand.secondaryInk)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(.headline)
+                    Text(title).font(AppTypography.heading)
                     if c.issued { levelMenu(decision) { selected in change { $0[keyPath: level] = selected } } }
                 }
                 Spacer(minLength: 0)
@@ -120,7 +120,7 @@ struct AutomationEditor: View {
             ForEach(AutomationRuleLevel.allCases, id: \.self) { level in
                 Button(text("guest_tpl_lvl_" + level.rawValue)) { select(level) }
             }
-        } label: { Label(text("guest_tpl_lvl_" + value.rawValue), systemImage: "chevron.down").font(.subheadline) }
+        } label: { Label(text("guest_tpl_lvl_" + value.rawValue), systemImage: "chevron.down").font(AppTypography.detail) }
     }
     private func color(_ level: AutomationRuleLevel) -> Color { switch level { case .own: return AppPalette.selected; case .suggest: return .orange; case .force: return .red } }
     private func number(_ c: AutomationSettingsContext, _ key: WritableKeyPath<AutomationTemplate, Int>, minimum: Int, maximum: Int) -> Binding<Double> {
@@ -156,14 +156,14 @@ private struct AutomationGeoFields: View {
             }
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(ProductText.string("guest_tpl_point")).font(.headline)
+                    Text(ProductText.string("guest_tpl_point")).font(AppTypography.heading)
                     if let lat = geometry.geoLat, let lon = geometry.geoLon {
-                        Text(String(format: "%.6f, %.6f", lat, lon)).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                        Text(String(format: "%.6f, %.6f", lat, lon)).font(AppTypography.detail).foregroundStyle(Brand.secondaryInk)
                     } else { Text(ProductText.string("guest_tpl_point_unset")).foregroundStyle(Brand.secondaryInk) }
                 }
                 Spacer()
                 if let lat = geometry.geoLat, let lon = geometry.geoLon {
-                    Button { UIPasteboard.general.string = String(format: "%.6f, %.6f", lat, lon) } label: { Image(systemName: "doc.on.doc") }
+                    ClipboardCopyButton(String(format: "%.6f, %.6f", lat, lon)) { Image(systemName: "doc.on.doc") }
                         .buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("btn_copy"))
                     if !readOnly {
                         Button(role: .destructive) { change { $0.geoLat = nil; $0.geoLon = nil } } label: { Image(systemName: "trash") }
@@ -193,7 +193,7 @@ private struct AutomationGeoFields: View {
                         .disabled(maximum == 10)
                 }
             }
-            if let message = sensors.message { Text(ProductText.systemMessage(message)).font(.footnote).foregroundStyle(Brand.secondaryInk) }
+            if let message = sensors.message { Text(ProductText.systemMessage(message)).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk) }
         }.fullScreenCover(isPresented: $showingMap) {
             AutomationRouteMap(sensors: sensors,
                 gate: geometry.geoLat.flatMap { lat in geometry.geoLon.map { AutomationGeoPoint(lat: lat,lon: $0) } },
@@ -232,7 +232,7 @@ private struct AutomationWiFiFields: View {
                     }
                 } else {
                     Text(sensors.network.map { ProductText.string("guest_tpl_wifi_now_connected",$0.ssid) } ?? ProductText.string("automation_wifi_not_connected"))
-                        .font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                        .font(AppTypography.detail).foregroundStyle(Brand.secondaryInk)
                     if !readOnly {
                         Button(ProductText.string("automation_wifi_use_current")) {
                             if let current = sensors.network { change { $0.wifiConnectSsid = current.ssid; $0.wifiConnectBssid = current.bssid } }
@@ -240,7 +240,7 @@ private struct AutomationWiFiFields: View {
                     }
                 }
             } else {
-                Text(ProductText.string("guest_tpl_wifi_list_label")).font(.headline)
+                Text(ProductText.string("guest_tpl_wifi_list_label")).font(AppTypography.heading)
                 ForEach(networkNames, id: \.self) { name in
                     HStack {
                         Text(name.isEmpty ? "—" : name); Spacer()
@@ -255,7 +255,7 @@ private struct AutomationWiFiFields: View {
                         }
                     }
                 }
-                Text(ProductText.string("ios_wifi_scan_unavailable")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("ios_wifi_scan_unavailable")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 if !t.wifiBssids.isEmpty {
                     let minimum = readOnly ? max(1,t.ownerMinMatch ?? t.wifiMinMatch) : 1
                     let maximum = max(minimum,t.wifiBssids.count)
@@ -275,7 +275,7 @@ private struct AutomationTimeFields: View {
     private var all: Bool { template.combineMode == "all" }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(ProductText.string(all ? "automation_time_hint_interval" : "automation_time_hint_exact")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+            Text(ProductText.string(all ? "automation_time_hint_interval" : "automation_time_hint_exact")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             ForEach(template.timeEntries.indices, id: \.self) { index in
                 VStack(spacing: 8) {
                     HStack {
@@ -295,7 +295,7 @@ private struct AutomationTimeFields: View {
                                 if rows[index].weekdays.contains(day) { rows[index].weekdays.remove(day) } else { rows[index].weekdays.insert(day) }
                                 save(rows)
                             } label: {
-                                Text(dayName(day)).font(.caption.weight(.semibold)).frame(maxWidth: .infinity,minHeight: 36)
+                                Text(dayName(day)).font(AppTypography.caption.weight(.semibold)).frame(maxWidth: .infinity,minHeight: 36)
                                     .foregroundStyle(template.timeEntries[index].weekdays.contains(day) ? AppPalette.selected : Brand.ink)
                                     .background(template.timeEntries[index].weekdays.contains(day) ? AppPalette.selectedSurface : Color.clear, in: RoundedRectangle(cornerRadius: 8))
                                     .overlay(RoundedRectangle(cornerRadius:8).strokeBorder(template.timeEntries[index].weekdays.contains(day) ? AppPalette.selected : Color.clear,lineWidth:1))
@@ -342,11 +342,11 @@ private struct AutomationCodeSetup: View {
         AppDialogSurface {
             VStack(alignment:.leading,spacing:16) {
                 Text(ProductText.string("code_title")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                Text(ProductText.string("code_setup_hint")).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("code_setup_hint")).font(AppTypography.detail).foregroundStyle(Brand.secondaryInk)
                 field(ProductText.string("code_field"),value:$code)
                 field(ProductText.string("code_field_repeat"),value:$repeated)
-                Text(ProductText.string("code_forgot_warning")).font(.footnote).foregroundStyle(AppPalette.destructive)
-                if let message { Text(ProductText.systemMessage(message)).font(.footnote).foregroundStyle(AppPalette.destructive) }
+                Text(ProductText.string("code_forgot_warning")).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive)
+                if let message { Text(ProductText.systemMessage(message)).font(AppTypography.footnote).foregroundStyle(AppPalette.destructive) }
 
             }.disabled(working || !model.canManageGuestAccess)
         } footer: {

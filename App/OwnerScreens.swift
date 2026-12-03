@@ -112,7 +112,7 @@ struct AddOwnerObjectScreen: View {
     private var fields: some View {
         Form {
             Section {
-                Text(ProductText.string("add_object_type_title")).font(.subheadline.weight(.semibold))
+                Text(ProductText.string("add_object_type_title")).font(AppTypography.detail.weight(.semibold))
                     .foregroundStyle(Brand.secondaryInk).accessibilityIdentifier("owner-object-kind")
                 ForEach(["call", "webhook", "device", "ble"], id: \.self) { value in
                     Button { kind = value } label: {
@@ -122,7 +122,7 @@ struct AddOwnerObjectScreen: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(ProductText.string("add_object_type_" + value)).foregroundStyle(Brand.ink)
                                 Text(ProductText.string("add_object_type_" + value + "_desc"))
-                                    .font(.footnote).foregroundStyle(Brand.secondaryInk)
+                                    .font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityIdentifier("owner-object-type-" + value)
@@ -144,9 +144,9 @@ struct AddOwnerObjectScreen: View {
                 } else if kind == "webhook" {
                     WebhookConfigurationFields(url: $url, secret: $secret, mode: $webhookMode, toggles: $webhookToggle, requestServerMode: { serverModeWarning = true })
                 } else if kind == "ble" {
-                    Text(ProductText.string("ble_pair_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                    Text(ProductText.string("ble_pair_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 } else {
-                    Text(ProductText.string("add_object_type_device")).font(.subheadline)
+                    Text(ProductText.string("add_object_type_device")).font(AppTypography.detail)
                     ObjectRadioChoice(title:ProductText.string("add_object_device_new"),selected:!claimMode) { claimMode=false }
                     ObjectRadioChoice(title:ProductText.string("add_object_device_claim"),selected:claimMode) { claimMode=true }
                     if claimMode {
@@ -157,7 +157,7 @@ struct AddOwnerObjectScreen: View {
                     }
                 }
                 if incomingClaim || model.owners.filter({ !$0.registrationPending }).count > 1 {
-                    Text(ProductText.string("object_server") + ": " + destinationServer).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                    Text(ProductText.string("object_server") + ": " + destinationServer).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 }
             }
             if kind == "call" {
@@ -248,9 +248,9 @@ private struct PhoneHangupLimitation: View {
     var body: some View {
         Section {
             Text(ProductText.string("ios_call_confirmation_required"))
-                .font(.footnote).foregroundStyle(Brand.secondaryInk)
+                .font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             if hangupSeconds > 0 {
-                Text(ProductText.string("ios_call_imported_hangup",hangupSeconds)).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("ios_call_imported_hangup",hangupSeconds)).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             }
         } header: { Text(ProductText.string("hangup_title")) }
     }
@@ -261,15 +261,35 @@ struct OwnerObjectEditor: View {
     let server: String
     let objectID: UUID
     var showDeleteOnLaunch = false
+    @State private var refreshing = false
     var body: some View {
         Group {
             if let owner = model.owners.first(where: { $0.server == server }),
                let object = owner.objects?.first(where: { $0.id == objectID }),
+               (object.revision != nil || object.pending != nil || object.numberID == nil || object.available == false),
                let draft = try? OwnerObjectEdit(object: object, masterKey: owner.masterKey) {
                 OwnerObjectEditorForm(server: server, objectID: objectID, initialDraft: draft,
                     showDeleteOnLaunch: showDeleteOnLaunch)
-            } else { Text(ProductText.string("ios_obj_unavailable")).foregroundStyle(Brand.secondaryInk) }
+            } else {
+                VStack(spacing:12) {
+                    if refreshing { ProgressView() }
+                    Text(ProductText.string("ios_obj_refresh_unavailable")).font(AppTypography.caption)
+                    Button(ProductText.string("ios_refresh_data")) { Task { await refreshRevision() } }
+                        .buttonStyle(SecondaryActionStyle()).disabled(refreshing || model.ownerBusy)
+                }.padding(16)
+            }
+        }.task {
+            if model.owners.first(where:{ $0.server == server })?.objects?.first(where:{ $0.id == objectID })?.revision == nil {
+                await refreshRevision()
+            }
         }
+    }
+    private func refreshRevision() async {
+        guard !refreshing else { return }
+        refreshing = true; defer { refreshing = false }
+        // Construct the draft only AFTER the authenticated revision arrives.
+        // Updating the model alone leaves a restored draft's CAS baseline nil.
+        await model.refreshOwners()
     }
 }
 
@@ -314,7 +334,7 @@ private struct OwnerObjectEditorForm: View {
             if let object {
                 Section {
                     if object.kind != "ble", model.owners.filter({ !$0.registrationPending }).count > 1 {
-                        Text(ProductText.string("object_server") + ": " + server).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                        Text(ProductText.string("object_server") + ": " + server).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                     }
                     AppField(ProductText.string("add_object_name")) {
                         TextField(ProductText.string("add_object_name"), text: $draft.label)
@@ -341,7 +361,7 @@ private struct OwnerObjectEditorForm: View {
                     recoveryFields(object)
                 }
                 if let message = model.ownerObjectMessages[objectID] {
-                    Section { Text(ProductText.systemMessage(message)).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
+                    Section { Text(ProductText.systemMessage(message)).font(AppTypography.detail).foregroundStyle(Brand.secondaryInk) }
                 }
                 if move == nil {
                     Section {
@@ -350,7 +370,7 @@ private struct OwnerObjectEditorForm: View {
                             else { Task { if await model.updateOwnerObject(server: server, objectID: objectID, draft: draft) { dismiss() } } }
                         } label: {
                             ActionButtonLabel(title: ProductText.string(object.kind == "ble" && targetServer != server ? "ble_move_button" : "btn_save"), busy: model.ownerBusy)
-                        }.buttonStyle(PrimaryActionStyle()).actionListRow().disabled(!canSave)
+                        }.buttonStyle(PrimaryActionStyle()).actionListRow().disabled(!canSave).accessibilityIdentifier("owner-object-save")
                     }
                 }
             }
@@ -395,7 +415,7 @@ private struct OwnerObjectEditorForm: View {
                 ForEach(hosts, id: \.self) { host in
                     ObjectRadioChoice(title: host, selected: (move?.destination ?? targetServer) == host) { targetServer = host }
                 }
-                if targetServer != server || move != nil { Text(ProductText.string("ble_move_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk) }
+                if targetServer != server || move != nil { Text(ProductText.string("ble_move_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk) }
             } header: { Text(ProductText.string("ble_server_label")) }
                 .disabled(model.ownerBusy || move != nil)
         }
@@ -431,11 +451,11 @@ private struct OwnerObjectEditorForm: View {
             }
             if let bindingCode {
                 Section {
-                    Text(ProductText.string("edit_object_bind_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
-                    Text(bindingCode).font(.body.monospaced()).textSelection(.enabled).privacySensitive()
+                    Text(ProductText.string("edit_object_bind_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
+                    Text(bindingCode).font(AppTypography.body.monospaced()).textSelection(.enabled).privacySensitive()
                 }
                 Section {
-                    Button { UIPasteboard.general.string = bindingCode } label: {
+                    ClipboardCopyButton(bindingCode) {
                         Label(ProductText.string("edit_object_bind_copy"), systemImage: "doc.on.doc")
                     }.buttonStyle(SecondaryActionStyle()).actionListRow()
                 }
@@ -452,7 +472,7 @@ private struct OwnerObjectEditorForm: View {
                     .foregroundStyle(Brand.secondaryInk)
             } else if object.revision == nil {
                 Text(ProductText.string("ios_obj_revision_required"))
-                    .font(.footnote).foregroundStyle(Brand.secondaryInk)
+                    .font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             }
         }
         Section {

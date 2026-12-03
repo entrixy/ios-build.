@@ -84,7 +84,7 @@
 "add_object_webhook_mode_phone" = "Depuis votre téléphone (privé)";
 "add_object_webhook_mode_server" = "Depuis le serveur Entrixy (fonctionne toujours)";
 "add_object_webhook_secret" = "Secret de signature";
-"add_object_webhook_secret_hint" = "Votre récepteur vérifie avec ce secret que l'appel vient bien de vous";
+"add_object_webhook_secret_hint" = "Un seul secret pour cet objet. Copiez-le dans le récepteur ou le champ Secret de la barrière de test. Chaque requête est signée automatiquement ; ne créez pas un autre secret sur le site.";
 "add_object_webhook_url" = "URL de l'appareil";
 "add_object_webhook_url_placeholder" = "https://device.local/open";
 "app_lock_hint" = "À l’ouverture de l’application, après une minute en arrière-plan et au toucher du widget. L’ouverture automatique fonctionne comme d’habitude.";
@@ -1509,3 +1509,5 @@
 "ios_backup_replace_title" = "Remplacer la sauvegarde ?";
 "ios_backup_replace_question" = "Le fichier « %1$@ » existe déjà. Le remplacer par la nouvelle sauvegarde ?";
 "ios_backup_replace" = "Remplacer";
+
+"ios_sound_playback_failed" = "Impossible de lire le son. Vérifiez le volume de l’app et la sortie audio de l’iPhone.";

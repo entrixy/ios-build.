@@ -24,11 +24,11 @@ struct HomeLocationWarning: View {
         TimelineView(.periodic(from:.now,by:10)) { context in
             if sensors.locationUnreliable(at:context.date) {
                 VStack(alignment:.leading,spacing:8) {
-                    Label(ProductText.string("home_geo_inaccurate_title"),systemImage:"location.slash").font(.headline)
+                    Label(ProductText.string("home_geo_inaccurate_title"),systemImage:"location.slash").font(.caption.weight(.semibold))
                         .foregroundStyle(AppPalette.destructive)
-                    Text(ProductText.string("home_geo_inaccurate_body")).font(.subheadline).foregroundStyle(Brand.ink)
-                }.padding(16).frame(maxWidth:.infinity,alignment:.leading)
-                    .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:16))
+                    Text(ProductText.string("home_geo_inaccurate_body")).font(.caption2).foregroundStyle(Brand.ink)
+                }.padding(12).frame(maxWidth:.infinity,alignment:.leading)
+                    .background(Color(red:1,green:0.91,blue:0.94),in:RoundedRectangle(cornerRadius:12))
                     .accessibilityIdentifier("home-location-quality")
             }
         }

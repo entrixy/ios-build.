@@ -10,6 +10,19 @@ import EntrixyCore
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
         return (AppSoundCenter(defaults:defaults,directory:directory.appendingPathComponent("custom"),notificationDirectory:directory.appendingPathComponent("notification")),defaults,directory,suite)
     }
+    func testBundledPreviewActuallyStartsMediaPlaybackAndHonorsAppMute() throws {
+        let (sounds,defaults,directory,suite) = fixture()
+        defer { defaults.removePersistentDomain(forName:suite); try? FileManager.default.removeItem(at:directory) }
+        sounds.setVolume(0.35)
+        for event in AppSoundEvent.allCases {
+            XCTAssertTrue(sounds.play(event), "Bundled event must start playback: \(event.rawValue)")
+            XCTAssertEqual(AVAudioSession.sharedInstance().category,.playback)
+        }
+        sounds.setEnabled(.error,false)
+        XCTAssertFalse(sounds.play(.error))
+        sounds.setEnabled(.error,true); sounds.setVolume(0)
+        XCTAssertFalse(sounds.play(.error))
+    }
     func testAudioBackupRestoresExactSamplesAndPreferencesAcrossRelaunch() throws {
         let (sounds,defaults,directory,suite) = fixture()
         defer { defaults.removePersistentDomain(forName:suite); try? FileManager.default.removeItem(at:directory) }

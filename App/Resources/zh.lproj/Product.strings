@@ -84,7 +84,7 @@
 "add_object_webhook_mode_phone" = "从您的手机发送（私密）";
 "add_object_webhook_mode_server" = "从 Entrixy 服务器发送（始终可用）";
 "add_object_webhook_secret" = "签名密钥";
-"add_object_webhook_secret_hint" = "接收端用此密钥确认请求确实由您发出";
+"add_object_webhook_secret_hint" = "此对象只使用一个密钥。将其复制到接收端或测试道闸的“密钥”字段。每个请求会自动签名，无需在网站上另外生成密钥。";
 "add_object_webhook_url" = "设备 URL";
 "add_object_webhook_url_placeholder" = "https://device.local/open";
 "app_lock_hint" = "打开应用时、在后台超过一分钟后以及点按小部件时。自动开门照常工作。";
@@ -1509,3 +1509,5 @@
 "ios_backup_replace_title" = "替换备份？";
 "ios_backup_replace_question" = "文件“%1$@”已存在。是否用新备份替换？";
 "ios_backup_replace" = "替换";
+
+"ios_sound_playback_failed" = "无法播放声音。请检查应用音量和 iPhone 音频输出。";

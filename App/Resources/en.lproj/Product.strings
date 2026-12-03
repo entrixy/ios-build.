@@ -84,7 +84,7 @@
 "add_object_webhook_mode_phone" = "From your phone (private)";
 "add_object_webhook_mode_server" = "From Entrixy server (always works)";
 "add_object_webhook_secret" = "Signing secret";
-"add_object_webhook_secret_hint" = "Your receiver uses this secret to check that the call came from you";
+"add_object_webhook_secret_hint" = "One secret for this object. Copy it to the receiver or the test barrier’s Secret field. Each request is signed automatically; do not generate another secret on the website.";
 "add_object_webhook_url" = "Device URL";
 "add_object_webhook_url_placeholder" = "https://device.local/open";
 "app_lock_hint" = "When the app opens, after a minute in the background and on a widget tap. Automatic opening works as usual.";
@@ -1509,3 +1509,5 @@
 "ios_backup_replace_title" = "Replace backup?";
 "ios_backup_replace_question" = "The file “%1$@” already exists. Replace it with the new backup?";
 "ios_backup_replace" = "Replace";
+
+"ios_sound_playback_failed" = "Unable to play the sound. Check app volume and the iPhone audio output.";

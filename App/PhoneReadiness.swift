@@ -46,7 +46,7 @@ import EntrixyCore
             return
         }
         switch issue {
-        case .location: sensors.requestNetworkAccess()
+        case .location: sensors.requestLocationAccess()
         case .backgroundLocation: sensors.requestBackgroundLocation()
         case .bluetooth:
             if permissionCentral == nil { permissionCentral = CBCentralManager(delegate:self,queue:.main,options:[CBCentralManagerOptionShowPowerAlertKey:false]) }
@@ -67,14 +67,14 @@ struct PhoneReadinessCard: View {
     var body: some View {
         Group {
             if let first = missing.first {
-                VStack(alignment:.leading,spacing:12) {
-                    Label(ProductText.string("perm_card_need"),systemImage:"exclamationmark.triangle").font(.headline).accessibilityIdentifier("phone-readiness-card")
-                    ForEach(missing) { issue in Text("• " + ProductText.string("ios_perm_"+issue.rawValue)).font(.subheadline) }
+                VStack(alignment:.leading,spacing:6) {
+                    Label(ProductText.string("perm_card_need"),systemImage:"exclamationmark.triangle").font(.caption.weight(.semibold)).accessibilityIdentifier("phone-readiness-card")
+                    ForEach(missing) { issue in Text("• " + ProductText.string("ios_perm_"+issue.rawValue)).font(.caption2) }
                     Button(ProductText.string(service.opensSettings(first,sensors:sensors) ? "ios_perm_settings" : "ios_perm_allow")) {
                         Task { await service.request(first,sensors:sensors) }
-                    }.buttonStyle(SecondaryActionStyle()).accessibilityIdentifier("phone-readiness-action")
-                }.foregroundStyle(Brand.ink).padding(16)
-                    .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:16))
+                    }.font(.caption.weight(.semibold)).buttonStyle(.plain).padding(.vertical,4).accessibilityIdentifier("phone-readiness-action")
+                }.foregroundStyle(Brand.ink).padding(12)
+                    .background(Color(red:1,green:0.91,blue:0.94),in:RoundedRectangle(cornerRadius:12))
                     .padding(.horizontal,20).padding(.top,12)
             }
         }.task { await service.refresh() }

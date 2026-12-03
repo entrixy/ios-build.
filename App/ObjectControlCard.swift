@@ -8,19 +8,40 @@ struct ObjectControlCard<MainLabel: View>: View {
     @ObservedObject var automation: AutomationCoordinator
     let entry: CatalogObject
     let accessibilityText: String
+    let status: String?
+    let statusLevel: String
     let action: () -> Bool
     let mainLabel: () -> MainLabel
     init(automation: AutomationCoordinator, entry: CatalogObject, accessibilityText: String,
-         action: @escaping () -> Bool, @ViewBuilder mainLabel: @escaping () -> MainLabel) {
+         status: String? = nil, statusLevel: String = "info", action: @escaping () -> Bool, @ViewBuilder mainLabel: @escaping () -> MainLabel) {
         _automation = ObservedObject(wrappedValue:automation)
-        self.entry = entry; self.accessibilityText = accessibilityText; self.action = action; self.mainLabel = mainLabel
+        self.entry = entry; self.accessibilityText = accessibilityText; self.status = status; self.statusLevel = statusLevel; self.action = action; self.mainLabel = mainLabel
     }
     @State private var cameraOpen = false
+    @State private var dismissedStatus: String?
+    private var geo: AutomationTemplate? {
+        guard let template = try? app.automationContext(.object(entry.target)).template,
+              template.geoEnabled, template.geoLat != nil, template.geoLon != nil else { return nil }
+        return template
+    }
+    private var distance: Double? { automation.readiness[entry.target]?.distanceM }
+    private var approaching: Bool {
+        guard let geo, geo.combineMode != "all", let distance else { return false }
+        return distance <= Double(max((geo.radiusM ?? 30) + 250,300)) && automation.readiness[entry.target]?.matched != true
+    }
     private var camera: ObjectCameraContext? { app.cameraContext(entry.target) }
     private var nearby: Bool {
         guard let context = try? app.automationContext(.object(entry.target)), context.template.geoEnabled,
               let distance = automation.readiness[entry.target]?.distanceM else { return false }
         return distance <= Double(context.template.radiusM ?? 30)
+    }
+    private var statusColor: Color {
+        switch statusLevel {
+        case "error","danger": return AppPalette.destructive
+        case "success": return AppPalette.selectedSurface
+        case "warning": return Color(red:1,green:0.86,blue:0.64)
+        default: return AppPalette.secondary
+        }
     }
     private var pendingCall: Bool {
         guard case let .owned(owner,object) = entry else { return false }
@@ -45,9 +66,31 @@ struct ObjectControlCard<MainLabel: View>: View {
                         .accessibilityValue(cameraOpen ? ProductText.string("btn_close") : ProductText.string("btn_open"))
                 }
             }
+            if geo != nil {
+                Label {
+                    Text(distance.map { ProductText.string("action_distance_to", ProductText.string("action_dist_meters",Int($0.rounded()))) } ?? ProductText.string("action_distance_unknown"))
+                } icon: { Image(systemName:"location") }
+                    .font(.caption).foregroundStyle(Brand.ink)
+                    .accessibilityIdentifier("object-distance-" + entry.target.id)
+            }
+            if let status, status != dismissedStatus {
+                HStack(alignment:.center,spacing:8) {
+                    Text(ProductText.systemMessage(status)).font(.caption).fixedSize(horizontal:false,vertical:true)
+                        .frame(maxWidth:.infinity,alignment:.leading)
+                    Button { withAnimation(.easeInOut(duration:0.18)) { dismissedStatus = status } } label: {
+                        Image(systemName:"xmark").font(.system(size:12)).frame(width:28,height:28)
+                    }.buttonStyle(.plain).accessibilityLabel(ProductText.string("btn_close"))
+                }.padding(.leading,12).padding(.trailing,4).padding(.vertical,6)
+                    .foregroundStyle(["error","danger"].contains(statusLevel) ? Color.white : Brand.ink)
+                    .background(statusColor,in:RoundedRectangle(cornerRadius:12))
+                    .accessibilityIdentifier("object-inline-status-" + entry.target.id)
+                    .transition(.opacity.combined(with:.move(edge:.top)))
+            }
             if cameraOpen, let camera { ObjectCameraStream(context:camera) }
         }
-        .padding(16).background(.background,in:RoundedRectangle(cornerRadius:22))
+        .padding(14).background(approaching ? Color(red:1,green:0.77,blue:0.36) : Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:18))
+        .animation(.easeInOut(duration:0.18),value:status)
+        .onChange(of:status) { _ in dismissedStatus = nil }
         .onAppear { updateVisibility() }
         .onChange(of:camera) { value in if value == nil { cameraOpen = false } else { updateVisibility() } }
         .onChange(of:nearby) { _ in updateVisibility() }

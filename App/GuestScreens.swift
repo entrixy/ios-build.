@@ -23,7 +23,7 @@ struct ControlScreen: View {
                             switch entry {
                             case let .owned(owner, object):
                                 OwnerCatalogControlCard(control: model.ownerControl, ble: model.bleControl, owner: owner, object: object)
-                            case let .received(guest, object): GuestCatalogControlCard(guest: guest, object: object)
+                            case let .received(guest, object): GuestCatalogControlCard(ble:model.bleGuestControl,guest: guest, object: object)
                             }
                         }
                         if !query.isEmpty && entries.isEmpty {
@@ -51,11 +51,14 @@ struct ControlScreen: View {
 
 private struct GuestCatalogControlCard: View {
     @EnvironmentObject private var model: AppModel
+    @ObservedObject var ble: BLEGuestControlModel
     let guest: SavedGuest
     let object: GuestObject
     private var entry: CatalogObject { .received(guest, object) }
     var body: some View {
-        ObjectControlCard(automation:model.automation,entry:entry,accessibilityText:model.objectLabel(entry)+". "+model.objectActionTitle(guestID:guest.id,object:object),action:{
+        ObjectControlCard(automation:model.automation,entry:entry,accessibilityText:model.objectLabel(entry)+". "+model.objectActionTitle(guestID:guest.id,object:object),
+            status:model.actionRejections[guest.id + "|" + object.id]?.message ?? ble.messages[guest.id + "|" + object.id] ?? model.actionMessages[guest.id + "|" + object.id],
+            statusLevel:model.actionRejections[guest.id + "|" + object.id] != nil ? "error" : ble.messageLevels[guest.id + "|" + object.id] ?? "info",action:{
             guard let intent = model.actionIntent(guestID: guest.id, object: object) else { return false }
             if intent.policy.confirmation || intent.policy.authentication != nil { model.actionPrompt = .guest(intent) }
             else { Task { await model.execute(intent) } }
@@ -64,16 +67,9 @@ private struct GuestCatalogControlCard: View {
             HStack(spacing: 16) {
                 CatalogStatusAvatar(entry: entry, control: model.ownerControl)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(model.objectLabel(entry)).font(.headline).foregroundStyle(.primary)
+                    Text(model.objectLabel(entry)).font(AppTypography.heading).foregroundStyle(.primary)
                     ObjectSourceLabel(entry: entry)
                     if guest.paused { Text(ProductText.string("ios_access_paused")).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
-                    if let rejection = model.actionRejections[guest.id + "|" + object.id] {
-                        Text(ProductText.systemMessage(rejection.message)).font(.subheadline).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
-                    }
-                    BLEGuestActionMessage(model: model.bleGuestControl, actionKey: guest.id + "|" + object.id)
-                    if let text = model.actionMessages[guest.id + "|" + object.id] {
-                        Text(ProductText.systemMessage(text)).font(.subheadline).foregroundStyle(Brand.secondaryInk).fixedSize(horizontal: false, vertical: true)
-                    }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -135,7 +131,7 @@ struct SettingsScreen: View {
                 ForEach(SettingsTab.allCases, id: \.self) { Text($0.title).tag($0) }
             }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 12)
                 .accessibilityIdentifier("settings-sections")
-            List {
+            SettingsRows(freelyReorderable:selected == .objects) {
                 switch selected {
                 case .objects:
                     if model.catalogObjects().isEmpty { Text(ProductText.string("ios_objects_empty")).foregroundStyle(Brand.secondaryInk) }
@@ -186,7 +182,7 @@ struct SettingsScreen: View {
                     }
                     DeveloperSettingsSection(service:model.diagnostics)
                 }
-            }.scrollContentBackground(.hidden).compactListSections()
+            }.font(AppTypography.body).scrollContentBackground(.hidden).compactListSections()
                 .refreshable { if selected == .objects { await model.refreshOwners() }; await model.refresh() }
         }.background(Color(uiColor: .systemGroupedBackground)).navigationTitle(ProductText.string("tab_settings"))
             .navigationDestination(isPresented: $showCodeSettings) { AppEntryLockSettings() }
@@ -333,15 +329,5 @@ struct LicenseScreen: View {
         ["MaterialIcons-LICENSE", "VLCKit-LICENSE"].compactMap { name in
             Bundle.main.url(forResource: name, withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) }
         }.joined(separator: "\n\n")
-    }
-}
-
-private struct BLEGuestActionMessage: View {
-    @ObservedObject var model: BLEGuestControlModel
-    let actionKey: String
-    var body: some View {
-        if let text = model.messages[actionKey] {
-            Text(ProductText.systemMessage(text)).font(.subheadline).foregroundStyle(Brand.secondaryInk).fixedSize(horizontal: false, vertical: true)
-        }
     }
 }

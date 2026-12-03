@@ -65,7 +65,7 @@ struct OwnerGuestsScreen: View {
             VStack(alignment:.leading,spacing:16) {
                 if hasOwn {
                     if model.navigationState.canDelegate, !model.guestPeople.isEmpty {
-                        Text(ProductText.string("guests_add")).font(.headline)
+                        Text(ProductText.string("guests_add")).font(AppTypography.heading)
                     }
                     Picker(ProductText.string("guests_tab_people"),selection:$tab) {
                         ForEach(GuestsTab.allCases,id:\.self) { Text(ProductText.string($0.rawValue)).tag($0) }
@@ -129,10 +129,10 @@ struct OwnerGuestsScreen: View {
                         HStack(spacing:12) {
                             CompanyAvatar(company:company)
                             VStack(alignment:.leading,spacing:5) {
-                                Text(company.name).font(.headline).foregroundStyle(Brand.ink)
-                                Text(company.domain ?? ProductText.string("org_domain_none")).font(.footnote).foregroundStyle(company.proven ? Brand.ink : AppPalette.destructive)
+                                Text(company.name).font(AppTypography.heading).foregroundStyle(Brand.ink)
+                                Text(company.domain ?? ProductText.string("org_domain_none")).font(AppTypography.footnote).foregroundStyle(company.proven ? Brand.ink : AppPalette.destructive)
                                 let keys = model.companyKeys(company)
-                                Text(keys.isEmpty ? ProductText.string("guests_org_no_access") : ProductText.string("guests_org_objects_count",Set(keys.flatMap { $0.effectiveNumberIDs ?? $0.numberIDs }).count)).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                                Text(keys.isEmpty ? ProductText.string("guests_org_no_access") : ProductText.string("guests_org_objects_count",Set(keys.flatMap { $0.effectiveNumberIDs ?? $0.numberIDs }).count)).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                             }.frame(maxWidth:.infinity,alignment:.leading)
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain)
@@ -155,8 +155,8 @@ struct OwnerGuestsScreen: View {
     @ViewBuilder private var guestRecovery: some View {
         ForEach(model.owners.filter { !($0.androidKeys ?? []).isEmpty }) { owner in
             VStack(alignment:.leading,spacing:8) {
-                Text(ProductText.string("ios_android_saved_keys_fmt",owner.androidKeys?.count ?? 0)).font(.headline)
-                Text(ProductText.string("ios_restore_bundle_rules_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("ios_android_saved_keys_fmt",owner.androidKeys?.count ?? 0)).font(AppTypography.heading)
+                Text(ProductText.string("ios_restore_bundle_rules_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 Button(ProductText.string("ios_server_data_check")) { Task { await model.refreshOwners() } }.buttonStyle(SecondaryActionStyle()).disabled(model.ownerBusy)
             }.padding(.top,12)
         }
@@ -198,17 +198,17 @@ private struct GuestPersonCard: View {
                 HStack(spacing:12) {
                     GuestKeyAvatar()
                     VStack(alignment:.leading,spacing:5) {
-                        Text(key.label).font(.headline).foregroundStyle(Brand.ink)
-                        Text(ProductText.string("guests_objects_count",(key.effectiveNumberIDs ?? key.numberIDs).count)).font(.footnote)
+                        Text(key.label).font(AppTypography.heading).foregroundStyle(Brand.ink)
+                        Text(ProductText.string("guests_objects_count",(key.effectiveNumberIDs ?? key.numberIDs).count)).font(AppTypography.footnote)
                         let count = (row.owner.delegatedKeys ?? []).filter { $0.rootID == key.id && $0.state != .revoked }.count
-                        if count > 0 { Text(ProductText.string("guests_passed_count",count)).font(.footnote) }
-                        if key.pending != nil || key.state != .active { Text(ownerKeyStatus(key)).font(.footnote) }
+                        if count > 0 { Text(ProductText.string("guests_passed_count",count)).font(AppTypography.footnote) }
+                        if key.pending != nil || key.state != .active { Text(ownerKeyStatus(key)).font(AppTypography.footnote) }
                     }.foregroundStyle(Brand.secondaryInk).frame(maxWidth:.infinity,alignment:.leading)
                     Image(systemName:expanded ? "chevron.up" : "chevron.down").foregroundStyle(Brand.secondaryInk)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("guest-card-" + key.id.uuidString)
             if key.pending != nil {
-                Text(model.ownerKeyMessages[key.id] ?? ownerKeyStatus(key)).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(model.ownerKeyMessages[key.id] ?? ownerKeyStatus(key)).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
                 Button(ProductText.string("btn_retry"),action:recovery).buttonStyle(SecondaryActionStyle())
             }
             if expanded {
@@ -256,11 +256,11 @@ private struct GuestPresets: View {
                         .onSubmit { saveName(); focused = false }
                         .onChange(of:name) { name = String($0.replacingOccurrences(of:"\n",with:"").replacingOccurrences(of:"\r",with:"").prefix(40)) }
                 }
-                Text(ProductText.string("owner_name_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("owner_name_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
             }
             VStack(alignment:.leading,spacing:5) {
-                Text(ProductText.string("presets_access_title")).font(.headline)
-                Text(ProductText.string("presets_access_hint")).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("presets_access_title")).font(AppTypography.heading)
+                Text(ProductText.string("presets_access_hint")).font(AppTypography.detail).foregroundStyle(Brand.secondaryInk)
             }
             GuestAccessFields(value:Binding(get:{ model.ownerGuestDefaults.access },set:{ value in var defaults = model.ownerGuestDefaults; defaults.access = value; _ = model.saveGuestDefaults(defaults) }))
         }.padding(.vertical,8).disabled(model.ownerBusy || !model.canManageGuestAccess)
@@ -292,8 +292,8 @@ struct LinkQRCodeSheet: View {
             ScrollView {
                     VStack(spacing:20) {
                         InviteQRCode(text:text).accessibilityIdentifier("issued-key-qr-image").onTapGesture { dismiss() }
-                        Text(ProductText.string("guests_qr_close")).font(.footnote).foregroundStyle(Brand.secondaryInk)
-                        Button(ProductText.string("btn_copy")) { UIPasteboard.general.string = text }.buttonStyle(SecondaryActionStyle())
+                        Text(ProductText.string("guests_qr_close")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
+                        ClipboardCopyButton(text) { Text(ProductText.string("btn_copy")) }.buttonStyle(SecondaryActionStyle())
                     }.padding(DesignMetrics.pageInset)
             }.background(Color(uiColor:.systemGroupedBackground)).taskSheetTitle("QR")
         }.sheetDismissFooter(ProductText.string("btn_close")) { dismiss() }

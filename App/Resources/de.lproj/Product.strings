@@ -84,7 +84,7 @@
 "add_object_webhook_mode_phone" = "Von Ihrem Telefon (privat)";
 "add_object_webhook_mode_server" = "Vom Entrixy-Server (funktioniert immer)";
 "add_object_webhook_secret" = "Signatur-Geheimnis";
-"add_object_webhook_secret_hint" = "Ihr Empfänger prüft mit diesem Geheimnis, dass der Aufruf von Ihnen stammt";
+"add_object_webhook_secret_hint" = "Ein Geheimnis für dieses Objekt. In den Empfänger oder das Feld „Geheimnis“ der Testschranke kopieren. Jede Anfrage wird automatisch signiert; auf der Website kein weiteres Geheimnis erzeugen.";
 "add_object_webhook_url" = "Geräte-URL";
 "add_object_webhook_url_placeholder" = "https://device.local/open";
 "app_lock_hint" = "Beim Öffnen der App, nach einer Minute im Hintergrund und beim Tippen auf das Widget. Das automatische Öffnen funktioniert wie gewohnt.";
@@ -1509,3 +1509,5 @@
 "ios_backup_replace_title" = "Sicherung ersetzen?";
 "ios_backup_replace_question" = "Die Datei „%1$@“ ist bereits vorhanden. Durch die neue Sicherung ersetzen?";
 "ios_backup_replace" = "Ersetzen";
+
+"ios_sound_playback_failed" = "Ton konnte nicht abgespielt werden. App-Lautstärke und iPhone-Audioausgabe prüfen.";

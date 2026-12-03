@@ -46,7 +46,7 @@ struct CatalogStatusAvatar: View {
         }
     }
     private func color(_ status: CatalogAvailability) -> Color {
-        switch status { case .ready: return AppPalette.statusReady; case .connecting, .neutral: return AppPalette.statusBlue; case .offline, .unknown: return AppPalette.statusOffline }
+        switch status { case .ready: return AppPalette.statusReady; case .connecting: return .orange; case .neutral: return AppPalette.statusBlue; case .offline, .unknown: return AppPalette.statusOffline }
     }
     private func description(_ status: CatalogAvailability) -> String {
         switch status {
@@ -88,7 +88,22 @@ struct ObjectSourceLabel: View {
         switch entry.kind { case "ble": return "wave.3.right"; case "call": return "phone"; case "webhook": return "link"; default: return "cpu" }
     }
     var body: some View {
-        Label(entry.sourceLabel, systemImage: symbol).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+        Label(entry.sourceLabel, systemImage: symbol).font(AppTypography.detail).foregroundStyle(Brand.secondaryInk)
+    }
+}
+
+/// Object rows need a shared drawing surface so the dragged card can cross
+/// neighboring rows. UIKit List cells clip independent custom translations.
+struct SettingsRows<Content:View>: View {
+    let freelyReorderable: Bool
+    @ViewBuilder var content: () -> Content
+    var body: some View {
+        if freelyReorderable {
+            ScrollView {
+                LazyVStack(spacing:12) { content() }
+                    .padding(.horizontal,20).padding(.vertical,12)
+            }
+        } else { List { content() } }
     }
 }
 
@@ -99,6 +114,19 @@ struct ObjectSettingsRows: View {
     @State private var task: ObjectSettingsTask?
     @State private var rowFrames: [String:CGRect] = [:]
     @GestureState private var dragging: ObjectReference?
+    @State private var dragTarget: ObjectReference?
+    @State private var dragTranslation: CGFloat = 0
+    @State private var dragDestination: Int?
+
+    private func dragOffset(_ target: ObjectReference) -> CGFloat {
+        guard let moving = dragTarget, let source = entries.firstIndex(where:{ $0.target == moving }),
+              let index = entries.firstIndex(where:{ $0.target == target }), let destination = dragDestination else { return 0 }
+        if target == moving { return dragTranslation }
+        let step = (rowFrames[moving.id]?.height ?? 0) + 12
+        if source < index && index <= destination { return -step }
+        if destination <= index && index < source { return step }
+        return 0
+    }
 
     var body: some View {
         ForEach(entries) { entry in
@@ -126,15 +154,15 @@ struct ObjectSettingsRows: View {
                 } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(model.objectLabel(entry)).font(.headline).foregroundStyle(Brand.ink)
+                            Text(model.objectLabel(entry)).font(AppTypography.heading).foregroundStyle(Brand.ink)
                             ObjectSourceLabel(entry: entry)
                             if case let .owned(_, object) = entry, object.pending != nil {
                                 Text(object.sent ? ProductText.string("ios_server_confirmation_pending") : ProductText.string("ios_change_not_applied"))
-                                    .font(.caption).foregroundStyle(Brand.secondaryInk)
+                                    .font(AppTypography.caption).foregroundStyle(Brand.secondaryInk)
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: expanded.contains(entry.target) ? "chevron.up" : "chevron.down")
-                            .font(.caption.weight(.semibold)).foregroundStyle(Brand.secondaryInk)
+                            .font(AppTypography.caption.weight(.semibold)).foregroundStyle(Brand.secondaryInk)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
                     .accessibilityIdentifier("object-settings-" + entry.target.id)
@@ -144,40 +172,46 @@ struct ObjectSettingsRows: View {
                     Divider()
                     HStack(spacing: 10) {
                         Button { task = entry.kindTask } label: {
-                            Image(systemName: entry.isOwned ? "gearshape" : "pencil").font(.title3).frame(maxWidth: .infinity)
-                        }.buttonStyle(SecondaryActionStyle())
+                            Image(systemName: entry.isOwned ? "gearshape" : "pencil").font(.system(size:21))
+                        }.buttonStyle(SquareIconActionStyle())
                             .accessibilityLabel(entry.isOwned ? ProductText.string("net_ban_settings") : ProductText.string("add_object_name"))
                             .accessibilityIdentifier("object-edit-" + entry.target.id)
                         Button { task = .automation(entry.target) } label: {
-                            AutomationIcon().frame(maxWidth: .infinity)
-                        }.buttonStyle(SecondaryActionStyle()).accessibilityLabel(ProductText.string("automation_icon_desc"))
+                            AutomationIcon()
+                        }.buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("automation_icon_desc"))
                         if entry.isOwned && entry.kind == "ble" {
                             Button { model.bleInformationTarget = entry.target } label: {
-                                Image(systemName:"info.circle").font(.title3).frame(maxWidth:.infinity)
-                            }.buttonStyle(SecondaryActionStyle()).accessibilityLabel(ProductText.string("set_info"))
+                                Image(systemName:"info.circle").font(.system(size:21))
+                            }.buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("set_info"))
                                 .accessibilityIdentifier("object-info-" + entry.target.id)
                         }
                         Button(role: .destructive) { model.objectRemovalTarget = entry.target } label: {
-                            Image(systemName: "trash").font(.title3).frame(maxWidth: .infinity)
-                        }.buttonStyle(SecondaryActionStyle())
+                            Image(systemName: "trash").font(.system(size:21))
+                        }.buttonStyle(SquareIconActionStyle())
                             .accessibilityLabel(entry.isOwned ? ProductText.string("btn_delete") : ProductText.string("btn_dismiss"))
                             .disabled(model.ownerBusy || model.busy || entry.deletionPending)
                     }
                     if case let .owned(_, object) = entry, let message = model.ownerObjectMessages[object.id] {
-                        Text(ProductText.systemMessage(message)).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                        Text(ProductText.systemMessage(message)).font(AppTypography.detail).foregroundStyle(Brand.secondaryInk)
                     }
                 }
-            }.padding(.vertical, 8)
+            }.padding(12)
+                .background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:16))
                 .onGeometryChange(for:CGRect.self) { geometry in
                     geometry.frame(in:.global)
                 } action: { frame in
                     // Each List cell owns its geometry callback. Preferences
                     // collected above the ForEach can be isolated by cell hosts.
-                    rowFrames[entry.target.id] = frame
+                    if dragTarget == nil { rowFrames[entry.target.id] = frame }
                 }
-                .opacity(dragging == entry.target ? 0.75 : 1)
+                .offset(y:dragOffset(entry.target))
+                .zIndex(dragTarget == entry.target ? 1 : 0)
+                .animation(dragTarget == entry.target ? nil : .easeInOut(duration:0.18),value:dragDestination)
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color(uiColor: .secondarySystemGroupedBackground))
+        }
+        .onChange(of:dragging) { value in
+            if value == nil { dragTarget = nil; dragTranslation = 0; dragDestination = nil }
         }
         .sheet(item: $task) { task in
             switch task {
@@ -205,17 +239,26 @@ struct ObjectSettingsRows: View {
             .updating($dragging) { value,state,_ in
                 if case .second(true,_) = value { state = target }
             }
+            .onChanged { value in
+                guard model.canManageGuestAccess, case .second(true,let drag?) = value,
+                      let origin = rowFrames[target.id] else { return }
+                dragTarget = target
+                dragTranslation = drag.translation.height
+                let center = origin.midY + drag.translation.height
+                dragDestination = entries.indices.min { left,right in
+                    abs((rowFrames[entries[left].target.id]?.midY ?? center) - center) <
+                    abs((rowFrames[entries[right].target.id]?.midY ?? center) - center)
+                }
+            }
             .onEnded { value in
-                guard model.canManageGuestAccess,
-                      case .second(true,let drag?) = value else { return }
+                defer { dragTarget = nil; dragTranslation = 0; dragDestination = nil }
+                guard model.canManageGuestAccess, case .second(true,_) = value,
+                      let destination = dragDestination else { return }
                 var targets = model.catalogObjects().map(\.target)
+                let destinationTarget = entries[destination].target
                 guard let source = targets.firstIndex(of:target),
-                      let destination = targets.firstIndex(where:{ candidate in
-                          guard let frame = rowFrames[candidate.id] else { return false }
-                          return drag.location.y >= frame.minY && drag.location.y <= frame.maxY
-                      }),source != destination else { return }
-                targets.remove(at:source); targets.insert(target,at:destination)
-                // Persist once on drop, using the unchanged measured row frames.
+                      let to = targets.firstIndex(of:destinationTarget), source != to else { return }
+                targets.remove(at:source); targets.insert(target,at:to)
                 withAnimation(.easeInOut(duration:0.18)) { model.reorderObjects(targets) }
             }
     }
@@ -246,13 +289,13 @@ struct BLEInformationDialog: View {
                         KeyValueRow(title:ProductText.string("ble_info_sleep"),value:info.sleepSeconds.map { $0 == 0 ? ProductText.string("ble_info_sleep_none") : ProductText.string("ble_info_sleep_fmt",Int($0)) } ?? ProductText.string("ble_info_sleep_none"))
                         KeyValueRow(title:ProductText.string("ble_info_state"),value:status(info.statusFlags))
                         Text(ProductText.string("ble_info_updated_fmt",max(0,Int(timeline.date.timeIntervalSince(info.observedAt)))))
-                            .font(.footnote).foregroundStyle(Brand.secondaryInk)
-                    } else { Text(ProductText.string("ble_info_no_data")).font(.body) }
+                            .font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
+                    } else { Text(ProductText.string("ble_info_no_data")).font(AppTypography.body) }
 
                 }
             }
         } footer: {
-            Button(ProductText.string("btn_close")) { model.bleInformationTarget = nil }.buttonStyle(SecondaryActionStyle())
+            Button(ProductText.string("btn_close")) { model.bleInformationTarget = nil }.buttonStyle(SquareIconActionStyle())
         }
     }
     private func hardware(_ value: UInt8) -> String {

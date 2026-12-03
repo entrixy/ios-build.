@@ -31,9 +31,9 @@ struct AppField<Content: View>: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Brand.secondaryInk)
+            Text(title).font(AppTypography.detail.weight(.semibold)).foregroundStyle(Brand.secondaryInk)
                 .accessibilityHidden(true)
-            content.accessibilityLabel(Text(title))
+            content.font(AppTypography.body).accessibilityLabel(Text(title))
         }.padding(.vertical, 4)
     }
 }
@@ -50,7 +50,7 @@ struct PrimaryActionStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.equalActionRow) private var equalRow
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline)
+        configuration.label.font(AppTypography.heading)
             .multilineTextAlignment(.center)
             .padding(.horizontal, DesignMetrics.actionHorizontalPadding).padding(.vertical, DesignMetrics.actionVerticalPadding)
             .foregroundStyle(isEnabled ? (configuration.role == .destructive ? Color.white : Color(uiColor: .systemBackground)) : AppPalette.disabledText)
@@ -61,6 +61,14 @@ struct PrimaryActionStyle: ButtonStyle {
             .contentShape(RoundedRectangle(cornerRadius:DesignMetrics.actionRadius))
             .opacity(configuration.isPressed && isEnabled ? 0.85 : 1)
     }
+}
+
+enum AppTypography {
+    static let heading = Font.subheadline.weight(.semibold)
+    static let body = Font.subheadline
+    static let detail = Font.footnote
+    static let footnote = Font.caption
+    static let caption = Font.caption2
 }
 
 enum AppPalette {
@@ -79,7 +87,7 @@ struct SecondaryActionStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.equalActionRow) private var equalRow
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.headline)
+        configuration.label.font(AppTypography.heading)
             .multilineTextAlignment(.center)
             .foregroundStyle(isEnabled ? (configuration.role == .destructive ? Color.white : Brand.ink) : AppPalette.disabledText)
             .padding(.horizontal, DesignMetrics.actionHorizontalPadding).padding(.vertical, DesignMetrics.actionVerticalPadding)
@@ -143,8 +151,8 @@ struct LeadingActionLabel: View {
     let title: String
     let systemImage: String
     var body: some View {
-        HStack(alignment:.firstTextBaseline,spacing:12) {
-            Image(systemName:systemImage).frame(width:24).accessibilityHidden(true)
+        HStack(alignment:.center,spacing:12) {
+            Image(systemName:systemImage).frame(width:24,height:24).accessibilityHidden(true)
             Text(title).multilineTextAlignment(.leading).frame(maxWidth:.infinity,alignment:.leading)
         }.frame(maxWidth:.infinity,alignment:.leading)
     }
@@ -160,9 +168,8 @@ struct SquareIconActionStyle: ButtonStyle {
     func makeBody(configuration:Configuration) -> some View {
         let danger=destructive || configuration.role == .destructive
         return configuration.label.frame(width:DesignMetrics.iconActionSize,height:DesignMetrics.iconActionSize)
-            .foregroundStyle(enabled ? (danger ? Color.white : Brand.ink) : AppPalette.disabledText)
-            .background(enabled ? (danger ? AppPalette.destructive : AppPalette.secondary) : AppPalette.disabledSurface,in:RoundedRectangle(cornerRadius:12))
-            .overlay(RoundedRectangle(cornerRadius:12).strokeBorder(enabled ? (danger ? AppPalette.destructive : Brand.ink) : AppPalette.disabledBorder,lineWidth:1))
+            .foregroundStyle(enabled ? (danger ? AppPalette.destructive : Brand.ink) : AppPalette.disabledText)
+            .background(enabled ? (danger ? Color(red:1,green:0.91,blue:0.94) : AppPalette.secondary) : AppPalette.disabledSurface,in:RoundedRectangle(cornerRadius:12))
             .contentShape(RoundedRectangle(cornerRadius:12))
             .opacity(configuration.isPressed && enabled ? 0.85 : 1)
     }

@@ -34,7 +34,10 @@ public final class OwnerLiveSession: OwnerLiveTransport {
                 do {
                     let hello: [String: String] = ["type": "host_hello", "device_id": credentials.deviceID,
                         "device_secret": credentials.deviceSecret, "device_fp": fingerprint, "lang": "ru"]
-                    try await socket.send(.data(JSONSerialization.data(withJSONObject: hello, options: .sortedKeys)))
+                    // The Entrixy Go server admits JSON only in text frames,
+                    // exactly like Android. Binary hello frames are ignored.
+                    let helloData = try JSONSerialization.data(withJSONObject: hello, options: .sortedKeys)
+                    try await socket.send(.string(String(decoding: helloData, as: UTF8.self)))
                     var authenticated = false
                     while !Task.isCancelled {
                         let frame = try await socket.receive()

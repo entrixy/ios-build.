@@ -90,6 +90,10 @@ struct AutomationWiFiNetwork: Equatable {
             }
         }
     }
+    func requestLocationAccess() {
+        if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }
+    }
+
     func requestNetworkAccess() {
         guard canReadWiFiIdentity else { return }
         if manager.authorizationStatus == .notDetermined { manager.requestWhenInUseAuthorization() }

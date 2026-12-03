@@ -84,7 +84,7 @@
 "add_object_webhook_mode_phone" = "С вашего телефона (приватно)";
 "add_object_webhook_mode_server" = "С сервера Entrixy (работает всегда)";
 "add_object_webhook_secret" = "Секрет подписи";
-"add_object_webhook_secret_hint" = "Приёмник по этому секрету проверяет, что вызов отправили вы";
+"add_object_webhook_secret_hint" = "Один секрет для этого объекта. Скопируйте его в приёмник или поле «Секрет» тестового шлагбаума. Подпись каждого запроса создаётся автоматически; отдельный секрет на сайте создавать не нужно.";
 "add_object_webhook_url" = "URL устройства";
 "add_object_webhook_url_placeholder" = "https://device.local/open";
 "app_lock_hint" = "При открытии приложения, после минуты в фоне и при нажатии на виджет. Автооткрытие работает как обычно.";
@@ -1509,3 +1509,5 @@
 "ios_backup_replace_title" = "Заменить копию?";
 "ios_backup_replace_question" = "Файл «%1$@» уже существует. Заменить его новой копией?";
 "ios_backup_replace" = "Заменить";
+
+"ios_sound_playback_failed" = "Не удалось воспроизвести звук. Проверьте громкость приложения и аудиовыход iPhone.";

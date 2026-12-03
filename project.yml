@@ -1,7 +1,7 @@
 name: Entrixy
 options:
   developmentLanguage: ru
-  minimumXcodeGenVersion: 2.44.0
+  minimumXcodeGenVersion: 2.45.1
   deploymentTarget:
     iOS: '16.0'
 settings:
@@ -11,7 +11,7 @@ settings:
     ENTRIXY_APP_BUNDLE_ID: com.entrixy.ios
     ENTRIXY_APP_GROUP: group.com.entrixy.ios
     MARKETING_VERSION: '0.1.1'
-    CURRENT_PROJECT_VERSION: '3'
+    CURRENT_PROJECT_VERSION: '4'
     ENABLE_USER_SCRIPT_SANDBOXING: YES
   configs:
     Debug:
@@ -35,6 +35,7 @@ targets:
       - path: App
         includes:
           - '*.swift'
+      - path: App/EntrixyIcon.icon
       - path: App/Assets.xcassets
       - path: App/Resources
       - path: WidgetShared
@@ -47,7 +48,7 @@ targets:
       - target: EntrixyWidget
     settings:
       base:
-        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_APPICON_NAME: EntrixyIcon
         PRODUCT_BUNDLE_IDENTIFIER: $(ENTRIXY_APP_BUNDLE_ID)
         'CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]': scripts/device.entitlements
         'CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]': scripts/simulator.entitlements
@@ -104,6 +105,7 @@ targets:
       - path: Widget
       - path: WidgetShared
       - path: WidgetResources
+      - path: App/EntrixyIcon.icon
       - path: App/Assets.xcassets
       - path: WidgetAssets.xcassets
     settings:

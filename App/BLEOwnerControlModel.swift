@@ -7,6 +7,7 @@ import EntrixyCore
     @Published private(set) var busy = false
     @Published private(set) var deliveryMessages: [UInt32: String] = [:]
     @Published private(set) var messages: [UUID: String] = [:]
+    @Published private(set) var messageLevels: [UUID:String] = [:]
     private unowned let app: AppModel
     private let transport: any BLECentralTransport
     private var generation = UUID()
@@ -34,6 +35,7 @@ import EntrixyCore
         var actionKey: String?
         do {
             let secret = try GuestCrypto.decrypt(key: owner.masterKey, envelope: wrapped)
+            messageLevels[objectID] = "info"
             messages[objectID] = "Поиск контроллера поблизости…"
             let found = try await transport.scan(seconds: 5)
             guard generation == current, app.ownerPhysicalActionAllowed(server:server,objectID:objectID), app.ownerAccessIsUsable(server) else { throw BLETransportFailure.cancelled }
@@ -45,7 +47,8 @@ import EntrixyCore
                 return verified.deviceID == deviceID
             }.sorted { $0.rssi > $1.rssi }
             guard let discovery = matching.first else {
-                messages[objectID] = "Свой контроллер с подтверждённой подписью не найден. Поднесите iPhone ближе и разбудите контроллер."
+                messageLevels[objectID] = "error"; messages[objectID] = "Свой контроллер с подтверждённой подписью не найден. Поднесите iPhone ближе и разбудите контроллер."
+                AppSoundCenter.shared.play(.error)
                 return
             }
             if app.automaticPermits[.owned(server:server,objectID:objectID)] != nil {
@@ -55,6 +58,7 @@ import EntrixyCore
             }
             let advertisement = discovery.manufacturerPayload.flatMap { try? BLECrypto.verifyAdvertisement($0, ownerSecret: secret) }
             app.noteBLESighting(.owned(server: server, objectID: objectID), sleepSeconds: advertisement?.sleepSeconds)
+            messageLevels[objectID] = "info"
             messages[objectID] = "Подключение Bluetooth…"
             let connection = try await transport.connect(discovery.id, pairing: false); channel = connection
             let hasResults = try await connection.enableResults()
@@ -68,17 +72,20 @@ import EntrixyCore
             actionKey = try app.beginBLEOwnerAction(server: server, objectID: objectID, proofHash: proof)
             guard generation == current, app.ownerPhysicalActionAllowed(server:server,objectID:objectID) else { throw BLETransportFailure.cancelled }
             // No suspension between durable intent and this sole fire write.
+            messageLevels[objectID] = "info"
             messages[objectID] = "Отправка одного импульса…"
             try await connection.write(frame, to: BLECrypto.fireCharacteristic)
             guard generation == current else { await connection.close(); return }
             if hasResults {
                 let code = try await waitForFireResult(connection.results)
                 guard generation == current, let result = session.receive(code) else { throw BLETransportFailure.cancelled }
+                messageLevels[objectID] = result.succeeded ? "success" : "error"
                 messages[objectID] = result.message
                 if let actionKey { app.actionResult(actionKey: actionKey, result: result.message, level: result.succeeded ? "success" : "error", replace: true) }
             } else {
                 let message = "Запись отправлена. Эта версия контроллера не подтверждает результат команды."
-                messages[objectID] = message
+                messageLevels[objectID] = "warning"
+            messages[objectID] = message
                 if let actionKey { app.actionResult(actionKey: actionKey, result: message, level: "warning", replace: true) }
             }
             await connection.close()
@@ -86,6 +93,7 @@ import EntrixyCore
             if let channel { await channel.close() }
             guard generation == current else { return }
             let message = actionKey == nil ? error.localizedDescription : "Результат Bluetooth-команды неизвестен. Автоматического повтора не будет."
+            messageLevels[objectID] = "warning"
             messages[objectID] = message
             if let actionKey { app.actionResult(actionKey: actionKey, result: message, level: "warning", replace: true) }
         }

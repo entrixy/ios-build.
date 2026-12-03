@@ -68,21 +68,27 @@ private struct AppSoundPreferences: Codable {
     func reset(_ event: AppSoundEvent) {
         try? FileManager.default.removeItem(at:customURL(event)); custom.remove(event); persist()
     }
-    func play(_ event: AppSoundEvent) {
-        guard volume > 0, !muted.contains(event) else { return }
+    @discardableResult func play(_ event: AppSoundEvent) -> Bool {
+        guard volume > 0, !muted.contains(event) else { return false }
+        do {
+            // Android plays these as media, independently of the ringer switch.
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, options:[.mixWithOthers])
+            try session.setActive(true)
+        } catch { return false }
         let own = custom.contains(event) ? try? Data(contentsOf:customURL(event),options:.mappedIfSafe) : nil
         var player = own.flatMap { try? AVAudioPlayer(data:$0) }
         if player == nil {
             if bundled[event] == nil, let url = defaultURL(event) { bundled[event] = try? Data(contentsOf:url) }
             if let bytes = bundled[event] { player = try? AVAudioPlayer(data:bytes) }
         }
-        guard let player else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.ambient,options:[.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        guard let player else { return false }
         player.volume = volume; player.delegate = self; player.prepareToPlay()
         if players.count >= 4 { players.removeFirst().stop() }
         players.append(player)
-        if !player.play() { players.removeAll { $0 === player } }
+        let started = player.play()
+        if !started { players.removeAll { $0 === player } }
+        return started
     }
     /// iOS notifications use a local CAF shorter than 30 seconds. Render the
     /// selected sample with the same app-volume gain; mute also applies here.
@@ -209,8 +215,8 @@ struct SoundSettingsRows: View {
                 VStack(alignment:.leading,spacing:12) {
                     HStack(spacing:10) {
                         Image(systemName:"speaker.wave.2")
-                        Text(ProductText.string("settings_sound_master_volume")).font(.subheadline.weight(.semibold))
-                        Spacer(minLength:4); Text("\(Int(volume*100))% ").font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                        Text(ProductText.string("settings_sound_master_volume")).font(AppTypography.detail.weight(.semibold))
+                        Spacer(minLength:4); Text("\(Int(volume*100))% ").font(AppTypography.detail).foregroundStyle(Brand.secondaryInk)
                     }
                     Slider(value:$volume,in:0...1,onEditingChanged:{ editing in if !editing { sounds.setVolume(volume) } }).tint(AppPalette.selected)
                 }.padding(.vertical,4)
@@ -218,13 +224,15 @@ struct SoundSettingsRows: View {
             ForEach(AppSoundEvent.allCases) { event in
                 Section {
                     HStack(spacing:8) {
-                        Button { sounds.play(event) } label: { Image(systemName:"play.fill").resizable().scaledToFit().frame(width:24,height:24) }
+                        Button {
+                            message = sounds.play(event) ? nil : ProductText.string("ios_sound_playback_failed")
+                        } label: { Image(systemName:"play.fill").resizable().scaledToFit().frame(width:24,height:24) }
                             .buttonStyle(SquareIconActionStyle()).disabled(sounds.muted.contains(event))
                             .accessibilityLabel(event.title)
                         VStack(alignment:.leading,spacing:5) {
-                            Text(event.title).font(.subheadline.weight(.semibold)).foregroundStyle(sounds.muted.contains(event) ? Brand.secondaryInk : Brand.ink)
+                            Text(event.title).font(AppTypography.detail.weight(.semibold)).foregroundStyle(sounds.muted.contains(event) ? Brand.secondaryInk : Brand.ink)
                             Text(ProductText.string(sounds.muted.contains(event) ? "settings_sound_muted" : sounds.custom.contains(event) ? "settings_sound_custom_label" : "settings_sound_default"))
-                                .font(.caption).foregroundStyle(Brand.secondaryInk)
+                                .font(AppTypography.caption).foregroundStyle(Brand.secondaryInk)
                         }.frame(maxWidth:.infinity,alignment:.leading)
                         if !sounds.muted.contains(event) {
                             Button { importing = event; choosingFile = true } label: { Image("android-upload-file").resizable().scaledToFit().frame(width:24,height:24) }

@@ -47,7 +47,7 @@ for path in paths {
     guard FileManager.default.fileExists(atPath:path,isDirectory:&directory) else { try fail("Missing icon input") }
     if directory.boolValue {
         let icons = try FileManager.default.contentsOfDirectory(at:url,includingPropertiesForKeys:nil)
-            .filter { $0.lastPathComponent.hasPrefix("AppIcon") && $0.pathExtension.lowercased() == "png" }
+            .filter { ($0.lastPathComponent.hasPrefix("AppIcon") || $0.lastPathComponent.hasPrefix("EntrixyIcon")) && $0.pathExtension.lowercased() == "png" }
         guard !icons.isEmpty else { try fail("Compiled application contains no AppIcon PNGs") }
         for icon in icons { try verify(icon) }
     } else { try verify(url) }
