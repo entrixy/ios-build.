@@ -409,7 +409,7 @@ final class AppModel: ObservableObject {
     }
 
     func makeOwnerLive(_ owner: OwnerAccount) throws -> OwnerLiveTransport {
-        guard storageReady, foreground, owner.ownershipLost != true,
+        guard storageReady, (foreground || backgroundRelayOwnerAllowed(owner.server)), owner.ownershipLost != true,
               owners.contains(where:{ $0.server == owner.server && $0.credentials == owner.credentials && $0.ownershipLost != true }),
               let credentials = owner.credentials else { throw GuestCrypto.Failure.invalidEnvelope }
         return try ownerAPI.live(server: owner.server, credentials: credentials, fingerprint: GuestCrypto.hash(identity + Data(owner.server.utf8)))
@@ -2261,7 +2261,7 @@ final class AppModel: ObservableObject {
     }
 
     func connectInstalledGuest(_ id: String) {
-        guard storageReady, foreground, watchers[id] == nil, actionLinks[id] == nil,
+        guard storageReady, (foreground || backgroundRelayGuestAllowed(id)), watchers[id] == nil, actionLinks[id] == nil,
               let entry = guests.first(where: { $0.id == id }) else { return }
         startWatching(entry: entry, bundle: nil, bindingVerified: true)
     }
@@ -2272,11 +2272,14 @@ final class AppModel: ObservableObject {
         watchers[entry.id]?.cancel()
         watchers[entry.id] = Task { [weak self] in
             guard let self else { return }
+            defer {
+                if self.generations[entry.id] == generation { self.watchers.removeValue(forKey:entry.id) }
+            }
             var bundle = initialBundle
             var bound = bindingVerified
             var delay: UInt64 = 1
-            while !Task.isCancelled && (self.foreground || self.backgroundStatusSessions) && self.generations[entry.id] == generation {
-                if !self.foreground {
+            while !Task.isCancelled && (self.foreground || self.backgroundStatusSessions || self.backgroundRelayGuestAllowed(entry.id)) && self.generations[entry.id] == generation {
+                if !self.foreground && !self.backgroundRelayGuestAllowed(entry.id) {
                     do { try await Task.sleep(nanoseconds:1_000_000_000) } catch { return }
                     continue
                 }
@@ -2287,9 +2290,10 @@ final class AppModel: ObservableObject {
                         if !bound { try await self.api.bind(invite: entry.invite, fingerprint: fingerprint); bound = true }
                         bundle = try await self.api.bundle(invite: entry.invite, fingerprint: fingerprint)
                     }
-                    guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions), self.generations[entry.id] == generation,
+                    guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation,
                           let currentBundle = bundle else { return }
                     try self.rememberGuestNetworkRestrictions(bundle:currentBundle,id:entry.id)
+                    guard self.foreground || self.backgroundRelayGuestAllowed(entry.id) else { continue }
                     let live = try self.api.live(invite: entry.invite, fingerprint: fingerprint)
                     let avatarQueue = AvatarRequestQueue()
                     let avatarPump = Task {
@@ -2310,7 +2314,7 @@ final class AppModel: ObservableObject {
                         if self.actionLinks[entry.id] === actionLink { self.stopActions(entry.id) }
                     }
                     for try await frame in live.frames {
-                        guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions), self.generations[entry.id] == generation else { return }
+                        guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation else { return }
                         let event = try GuestEvent.decode(frame)
                         switch event {
                         case .snapshot(let data, let paused):
@@ -2372,7 +2376,7 @@ final class AppModel: ObservableObject {
                         }
                     }
                 } catch {
-                    guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions), self.generations[entry.id] == generation else { return }
+                    guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation else { return }
                     let code = (error as? GuestAPI.Failure)?.code ?? (error is KeychainStore.Failure ? "storage_error" : "connection_failed")
                     self.syncFailure = self.safeDiagnosticCode(code)
                     if self.stopForNativePolicyRefusal(guestID:entry.id,reason:code) { return }
@@ -2389,7 +2393,7 @@ final class AppModel: ObservableObject {
                     // A read connection may reconnect; no actions are queued or replayed.
                     bundle = nil
                 }
-                guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions), self.generations[entry.id] == generation else { return }
+                guard !Task.isCancelled, (self.foreground || self.backgroundStatusSessions || self.backgroundRelayGuestAllowed(entry.id)), self.generations[entry.id] == generation else { return }
                 self.connections[entry.id] = .offline
                 self.writePreviewStatus()
                 do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) } catch { return }
@@ -2513,7 +2517,7 @@ extension AppModel {
                 _ = try guestBLEMaterial(intent)
                 return intent
             }
-            guard foreground, storageReady, !busy,
+            guard allowsAction(.received(guestID:guestID,objectID:object.id),automatic:automatic), storageReady, !busy,
                   let guest = guests.first(where: { $0.id == guestID }), !guest.paused,
                   guest.objects.contains(object), connection(for: guestID) == .connected,
                   let link = actionLinks[guestID], link.attempt == nil,
@@ -2582,6 +2586,12 @@ extension AppModel {
                 link.live.close()
             }
             try await link.live.sendAction(frame)
+            if !foreground {
+                while !Task.isCancelled, actionLinks[intent.guestID] === link,
+                      link.attempt != nil, backgroundRelayGuestAllowed(intent.guestID) {
+                    try await Task.sleep(nanoseconds:50_000_000)
+                }
+            }
         } catch {
             stopActions(intent.guestID)
             actionMessages[key] = "Не удалось получить результат команды. Автоматического повтора не будет."
@@ -2627,6 +2637,7 @@ extension AppModel {
             guard let attempt = link.attempt,
                   let guest = guests.first(where: { $0.id == guestID }), !guest.paused,
                   let object = guest.objects.first(where: { $0.kind == "device" && $0.numberID == attempt.numberID }),
+                  allowsAction(.received(guestID:guestID,objectID:object.id),automatic:attempt.automatic != nil),
                   let bundle = link.bundle, let snapshot = link.snapshot,
                   let policy = try? GuestActionPolicy.decode(bundle: bundle, snapshot: snapshot, numberID: object.numberID, overrides: guest.automation?[object.id], readiness: conditionReadiness(.received(guestID: guest.id, objectID: object.id))),
                   policy.blockedReason == nil, policy.template == attempt.template,
@@ -2776,7 +2787,7 @@ extension AppModel {
                     throw ActionDenied.message("Предыдущий запрос ещё не завершён.")
                 }
             } else if object.kind != "call" {
-                guard ownerControl.readyForTap(server: server) else { throw ActionDenied.message(ownerControl.hasPendingAction(server:server) ? "Предыдущий запрос ещё не завершён." : ProductText.string("ios_no_connection")) }
+                guard ownerControl.readyForAuthorizedAction(server:server,target:.owned(server:server,objectID:objectID),automatic:automatic) else { throw ActionDenied.message(ownerControl.hasPendingAction(server:server) ? "Предыдущий запрос ещё не завершён." : ProductText.string("ios_no_connection")) }
                 if object.kind == "device" {
                     guard object.wrappedSocketSecret != nil else { throw ActionDenied.message("Контроллеру нужна защищённая настройка перед открытием.") }
                     guard let device = object.routing["device_id_ref"].flatMap(Int.init),
@@ -3638,5 +3649,45 @@ extension AppModel {
             try saveOwners(updated)
             _ = await sendOwnerKey(server:server,keyID:clone.id)
         } catch { errorMessage = "Не удалось сохранить копию ключа. Новая выдача не подтверждена." }
+    }
+}
+
+// A real location wake may establish ONE scoped read connection before its
+// separately authorized command. It never grants settings/manual access.
+extension AppModel {
+    func prepareBackgroundRelay(_ entry:CatalogObject,scopeID:UUID) async -> Bool {
+        guard backgroundActionScope?.id == scopeID, backgroundRelayAllowed(entry.target),
+              !Task.isCancelled, await prepareServerRouting() else { return false }
+        guard backgroundActionScope?.id == scopeID, backgroundRelayAllowed(entry.target) else { return false }
+        switch entry {
+        case .owned(let owner,_):
+            guard !ownerControl.hasPendingAction(server:owner.server) else { return false }
+            ownerControl.resume()
+        case .received(let guest,_):
+            guard actionLinks[guest.id]?.attempt == nil else { return false }
+            connectInstalledGuest(guest.id)
+        }
+        while !Task.isCancelled, backgroundActionScope?.id == scopeID, backgroundRelayAllowed(entry.target) {
+            switch entry {
+            case .owned(let owner,let object):
+                if ownerControl.connections[owner.server] == .unavailable { return false }
+                if ownerControl.readyForAuthorizedAction(server:owner.server,target:entry.target,automatic:true) {
+                    if object.kind != "device" { return true }
+                    if let devices = ownerControl.onlineDevices[owner.server], let id = object.routing["device_id_ref"].flatMap(Int.init) {
+                        return devices.contains(id)
+                    }
+                }
+            case .received(let guest,let object):
+                if connection(for:guest.id) == .unavailable { return false }
+                if connection(for:guest.id) == .connected, let link = actionLinks[guest.id],
+                   link.attempt == nil, let bundle = link.bundle, let snapshot = link.snapshot,
+                   let policy = try? GuestActionPolicy.decode(bundle:bundle,snapshot:snapshot,numberID:object.numberID,
+                     overrides:guests.first(where:{ $0.id == guest.id })?.automation?[object.id],readiness:conditionReadiness(entry.target)) {
+                    if policy.serverWebhook || (policy.kind == "device" ? policy.deviceID.map({ link.devices.contains($0) }) == true : link.hostOnline) { return true }
+                }
+            }
+            do { try await Task.sleep(nanoseconds:100_000_000) } catch { return false }
+        }
+        return false
     }
 }

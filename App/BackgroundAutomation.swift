@@ -95,7 +95,19 @@ extension AppModel {
     func backgroundTransport(_ entry: CatalogObject) -> BackgroundActionScope.Transport? {
         if entry.kind == "ble" { return .bluetooth }
         if case let .owned(_,object) = entry, object.kind == "webhook", object.routing["webhook_mode"] == "phone" { return .localWebhook }
+        if ["device","webhook"].contains(entry.kind) { return .serverRelay }
         return nil
+    }
+    func backgroundRelayAllowed(_ target:ObjectReference) -> Bool {
+        !isForeground && backgroundActionScope?.transport == .serverRelay && allowsAction(target,automatic:true)
+    }
+    func backgroundRelayOwnerAllowed(_ server:String) -> Bool {
+        guard let scope = backgroundActionScope, case let .owned(host,_) = scope.target, host == server else { return false }
+        return backgroundRelayAllowed(scope.target)
+    }
+    func backgroundRelayGuestAllowed(_ id:String) -> Bool {
+        guard let scope = backgroundActionScope, case let .received(guestID,_) = scope.target, guestID == id else { return false }
+        return backgroundRelayAllowed(scope.target)
     }
     func beginBackgroundAutomatic(_ entry: CatalogObject, readiness: AutomationReadiness, duration: TimeInterval) -> UUID? {
         guard backgroundMonitoring, !isForeground, storageAllowsAutomation, backgroundActionScope == nil,
@@ -112,7 +124,10 @@ extension AppModel {
     }
     func stopBackgroundCommand() {
         endBackgroundAutomatic()
-        bleControl.suspend(); bleGuestControl.suspend(); ownerControl.suspend()
+        bleControl.suspend(); bleGuestControl.suspend()
+        // Expiring an automation window cancels physical work, not the
+        // authenticated status connection shared with the rest of the app.
+        ownerControl.pauseForBackground()
     }
     /// Called only at a real scene/background boundary, never to pretend that
     /// the app is in foreground. Physical actions remain gated; owner status sessions are retained.

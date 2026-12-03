@@ -570,6 +570,81 @@ final class OwnerAccountTests: XCTestCase {
         XCTAssertTrue(control.readyForTap(server:"owner.invalid"))
     }
 
+    @MainActor private func relayRouteProof(_ template:AutomationTemplate,at date:Date = Date()) throws -> AutomationReadiness {
+        var runtime = AutomationRuntime(sessionStarted:date.timeIntervalSince1970-60)
+        var proof:AutomationReadiness?
+        for (i,distance) in [120.0,90,60,40,20].enumerated() {
+            let time = date.addingTimeInterval(Double(i*10-40))
+            runtime.receive(AutomationLocationFix(latitude:distance/111320,longitude:0,accuracyM:5,timestampMS:Int64(time.timeIntervalSince1970*1000)))
+            proof = runtime.evaluate(key:"route",template:template,date:time)
+        }
+        return try XCTUnwrap(proof)
+    }
+    @MainActor private func backgroundRelayFixture(kind:String = "webhook") async throws -> (AppModel,RecordingOwnerAPI,OwnerObject,AutomationTemplate) {
+        let storage = OwnerMemoryStorage(), api = RecordingOwnerAPI()
+        let seed = AppModel(storage:storage,ownerAPI:api)
+        _ = await seed.addOwner(server:"owner.invalid",accessCode:"")
+        let created = await seed.createOwnerObject(server:"owner.invalid",label:"Configured GEO relay",kind:kind,phone:"",url:"https://actuator.invalid/open",secret:"same-secret",claimCode:"",registerDevice:kind == "device",webhookMode:"server")
+        XCTAssertTrue(created)
+        if kind == "device" { _ = try seed.ownerSocketBindingCode(server:"owner.invalid",objectID:seed.owners[0].objects![0].id) }
+        var template = AutomationTemplate(); template.geoEnabled = true; template.geoMode = "route"; template.geoLat = 0; template.geoLon = 0
+        template.corridors = [[AutomationGeoPoint(lat:160/111320,lon:0),AutomationGeoPoint(lat:0,lon:0)]]
+        var state = try XCTUnwrap(storage.state), owners = try XCTUnwrap(storage.state?.owners)
+        owners[0].objects![0].localPolicy = try template.data(); state.owners = owners
+        seed.suspend(); storage.state = state
+        let app = AppModel(storage:storage,ownerAPI:api)
+        return (app,api,try XCTUnwrap(app.owners[0].objects?.first),template)
+    }
+    @MainActor func testBackgroundGEOServerWebhookConnectsAndCompletesOnceWithoutManualAuthority() async throws {
+        let (app,api,object,template) = try await backgroundRelayFixture()
+        defer { app.suspend() }
+        let channel = RecordingOwnerChannel(); api.liveChannel = channel
+        channel.onWrite = { frame in
+            XCTAssertEqual(frame["type"] as? String,"host_self_webhook")
+            XCTAssertEqual(frame["action"] as? String,"open")
+            XCTAssertEqual(app.journal.count,1,"The attempt must be durable before its first write")
+            channel.emit(["type":"device_sent","number_id":7,"call_id":"background-geo"])
+            channel.emit(["type":"device_status","number_id":7,"call_id":"background-geo","message":"Actual GEO relay result","level":"success","final":true])
+        }
+        app.enterBackground()
+        let entry = CatalogObject.owned(app.owners[0],object)
+        let scope = try XCTUnwrap(app.beginBackgroundAutomatic(entry,readiness:relayRouteProof(template),duration:20))
+        let prepared = await app.prepareBackgroundRelay(entry,scopeID:scope); XCTAssertTrue(prepared)
+        XCTAssertFalse(app.canManageGuestAccess); XCTAssertFalse(app.ownerControl.readyForTap(server:"owner.invalid"))
+        XCTAssertNil(app.ownerActionIntent(server:"owner.invalid",objectID:object.id))
+        await app.performAutomaticAction(entry,readiness:try relayRouteProof(template))
+        XCTAssertEqual(channel.writes.count,1); XCTAssertEqual(app.journal.count,1)
+        XCTAssertEqual(app.journal.first?.who,ProductText.string("journal_who_geo"))
+        XCTAssertEqual(app.journal.first?.result,"Actual GEO relay result")
+        XCTAssertTrue(app.automaticPermits.isEmpty)
+        app.endBackgroundAutomatic(scope)
+        await app.performAutomaticAction(entry,readiness:try relayRouteProof(template))
+        XCTAssertEqual(channel.writes.count,1); XCTAssertFalse(app.canManageGuestAccess)
+    }
+    @MainActor func testBackgroundGEOExpirationBeforeChallengeCannotSignOrReplaySocketOpening() async throws {
+        let (app,api,object,template) = try await backgroundRelayFixture(kind:"device")
+        defer { app.suspend() }
+        let channel = RecordingOwnerChannel(); api.liveChannel = channel
+        channel.emit(["type":"devices_online","device_ids":[9]])
+        app.enterBackground()
+        let entry = CatalogObject.owned(app.owners[0],object)
+        let scope = try XCTUnwrap(app.beginBackgroundAutomatic(entry,readiness:relayRouteProof(template),duration:20))
+        let prepared = await app.prepareBackgroundRelay(entry,scopeID:scope); XCTAssertTrue(prepared)
+        channel.onWrite = { frame in
+            XCTAssertEqual(frame["type"] as? String,"host_self_call")
+            app.stopBackgroundCommand()
+            channel.emit(["type":"sock_challenge","number_id":7,"command_id":"expired-geo","nonce":Data(0..<16).base64EncodedString()])
+            channel.emit(["type":"devices_online","device_ids":[9,42]])
+        }
+        await app.performAutomaticAction(entry,readiness:try relayRouteProof(template))
+        try await waitForOwner { app.ownerControl.onlineDevices["owner.invalid"]?.contains(42) == true }
+        XCTAssertEqual(channel.writes.count,1,"No sock_fire may follow expiration")
+        XCTAssertEqual(app.journal.count,1); XCTAssertEqual(app.journal.first?.result,"Результат не получен")
+        let retry = await app.prepareBackgroundRelay(entry,scopeID:scope); XCTAssertFalse(retry)
+        await app.performAutomaticAction(entry,readiness:try relayRouteProof(template))
+        XCTAssertEqual(channel.writes.count,1); XCTAssertTrue(app.automaticPermits.isEmpty)
+    }
+
     @MainActor func testBackgroundRetainsAuthenticatedStatusWithoutAllowingPhysicalCommand() async throws {
         let storage = OwnerMemoryStorage(), api = RecordingOwnerAPI()
         let model = AppModel(storage:storage,ownerAPI:api)
@@ -583,6 +658,10 @@ final class OwnerAccountTests: XCTestCase {
         XCTAssertFalse(model.ownerControl.readyForTap(server:"owner.invalid"))
         channel.emit(["type":"devices_online","device_ids":[9]])
         try await waitForOwner { model.ownerControl.onlineDevices["owner.invalid"] == [9] }
+        model.stopBackgroundCommand()
+        XCTAssertEqual(model.ownerControl.connections["owner.invalid"],.connected)
+        XCTAssertEqual(channel.closeCount,0,"Ending a background automation window must retain the status socket")
+        XCTAssertFalse(model.ownerControl.readyForTap(server:"owner.invalid"))
         XCTAssertTrue(channel.writes.isEmpty)
     }
 

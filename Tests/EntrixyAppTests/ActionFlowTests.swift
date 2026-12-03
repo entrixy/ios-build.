@@ -84,6 +84,59 @@ final class ActionFlowTests: XCTestCase {
         XCTAssertNil(relaunched.actionPrompt); XCTAssertTrue(relaunched.journal.isEmpty)
         relaunched.suspend()
     }
+    @MainActor private func backgroundRoute() throws -> (AutomationTemplate,[String:Any],AutomationReadiness) {
+        var template = AutomationTemplate(); template.geoEnabled = true; template.geoMode = "route"; template.geoLat = 0; template.geoLon = 0
+        template.corridors = [[AutomationGeoPoint(lat:160/111320,lon:0),AutomationGeoPoint(lat:0,lon:0)]]
+        let now = Date(); var runtime = AutomationRuntime(sessionStarted:now.timeIntervalSince1970-60)
+        var proof:AutomationReadiness?
+        for (i,distance) in [120.0,90,60,40,20].enumerated() {
+            let time = now.addingTimeInterval(Double(i*10-40))
+            runtime.receive(AutomationLocationFix(latitude:distance/111320,longitude:0,accuracyM:5,timestampMS:Int64(time.timeIntervalSince1970*1000)))
+            proof = runtime.evaluate(key:"route",template:template,date:time)
+        }
+        return (template,try JSONSerialization.jsonObject(with:template.data()) as! [String:Any],try XCTUnwrap(proof))
+    }
+    @MainActor func testGuestBackgroundGEOKeepsAuthorityThroughOneChallengeAndActualResult() async throws {
+        let (_,fields,_) = try backgroundRoute()
+        let (app,controller,guest,object) = try await fixture(template:fields)
+        defer { app.suspend() }
+        app.enterBackground()
+        let entry = CatalogObject.received(app.guests[0],object)
+        let (_,_,proof) = try backgroundRoute()
+        let scope = try XCTUnwrap(app.beginBackgroundAutomatic(entry,readiness:proof,duration:20))
+        let prepared = await app.prepareBackgroundRelay(entry,scopeID:scope); XCTAssertTrue(prepared)
+        XCTAssertNil(app.actionIntent(guestID:guest.id,object:object))
+        let dispatch = Task { @MainActor in await app.performAutomaticAction(entry,readiness:proof) }
+        for _ in 0..<200 where controller.sent.isEmpty { try await Task.sleep(nanoseconds:10_000_000) }
+        XCTAssertEqual(controller.sent.count,1); XCTAssertEqual(app.journal.count,1)
+        let challenge = try JSONSerialization.data(withJSONObject:["type":"sock_challenge","number_id":7,"command_id":"background-guest","nonce":Data(0..<16).base64EncodedString()])
+        try await app.receiveTestController(challenge,guestID:guest.id)
+        XCTAssertEqual(controller.sent.count,2)
+        let fire = try XCTUnwrap(JSONSerialization.jsonObject(with:controller.sent[1]) as? [String:Any])
+        XCTAssertEqual(fire["type"] as? String,"sock_fire")
+        try await app.receiveTestController(challenge,guestID:guest.id)
+        XCTAssertEqual(controller.sent.count,2,"A repeated challenge must not cause another physical write")
+        try await app.receiveTestController(Data(#"{"type":"device_status","number_id":7,"message":"Actual background guest result","level":"success","final":true}"#.utf8),guestID:guest.id)
+        await dispatch.value
+        XCTAssertEqual(app.journal.count,1); XCTAssertEqual(app.journal.first?.who,ProductText.string("journal_who_geo"))
+        XCTAssertEqual(app.journal.first?.result,"Actual background guest result")
+        app.endBackgroundAutomatic(scope)
+        XCTAssertTrue(app.automaticPermits.isEmpty); XCTAssertFalse(app.canManageGuestAccess)
+    }
+    @MainActor func testManualChallengeArrivingAfterBackgroundCannotUseRetainedReadConnection() async throws {
+        let (app,controller,guest,object) = try await fixture()
+        defer { app.suspend() }
+        let intent = try XCTUnwrap(app.actionIntent(guestID:guest.id,object:object))
+        await app.execute(intent); XCTAssertEqual(controller.sent.count,1)
+        app.enterBackground()
+        let challenge = try JSONSerialization.data(withJSONObject:["type":"sock_challenge","number_id":7,"command_id":"late-manual","nonce":Data(0..<16).base64EncodedString()])
+        try await app.receiveTestController(challenge,guestID:guest.id)
+        XCTAssertEqual(controller.sent.count,1)
+        XCTAssertEqual(app.journal.count,1); XCTAssertEqual(app.journal.first?.result,"Результат не получен")
+        XCTAssertFalse(controller.closed,"Status reads remain connected while a late command is rejected")
+        XCTAssertFalse(app.canManageGuestAccess)
+    }
+
     @MainActor func testAutomaticGuestConfirmationAndPINWaitForApprovalAndKeepChallengeBoundToOneArrival() async throws {
         for gate in ["confirm","pin"] {
             var template = AutomationTemplate()

@@ -17,6 +17,7 @@ import EntrixyCore
     private var editors = 0
     private var sending = false
     private var trackingLocation = false
+    private var trackingLocationBackground = false
     private var lastNetworkRefresh = Date.distantPast
     private var background = false
     private var backgroundTask: Task<Void,Never>?
@@ -51,7 +52,7 @@ import EntrixyCore
         task?.cancel(); task = nil
         bleObserver.setEnabled(false); proximity = BLEProximityRuntime()
         if trackingLocation { app.automationSensors.trackLocation(enabled:false,background:false) }
-        trackingLocation = false
+        trackingLocation = false; trackingLocationBackground = false
         readiness.removeAll()
         routeArrivals.removeAll(); outsideRadio.reset()
         // A resumed session must observe a fresh outside entry. Neither stale
@@ -76,9 +77,9 @@ import EntrixyCore
             let sensors = app.automationSensors
             sensors.onLocation = { [weak self] location in self?.receive(location) }
             let allowed = sensors.locationAuthorization == .authorizedAlways
-            sensors.trackLocation(enabled:allowed,background:allowed); trackingLocation = allowed
+            sensors.trackLocation(enabled:allowed,background:allowed); trackingLocation = allowed; trackingLocationBackground = allowed
         } else if trackingLocation {
-            app.automationSensors.trackLocation(enabled:false,background:false); trackingLocation = false
+            app.automationSensors.trackLocation(enabled:false,background:false); trackingLocation = false; trackingLocationBackground = false
         }
     }
     private func wake(bluetooth: Bool) {
@@ -192,9 +193,12 @@ import EntrixyCore
         }
         if !background { bleObserver.setEnabled(contexts.contains { $0.1.isBLE }) }
         let needsGeo = contexts.contains { $0.1.template.geoEnabled }
-        if !background && needsGeo != trackingLocation {
+        let needsBackgroundLocation = needsGeo && app.automationSensors.locationAuthorization == .authorizedAlways
+        if !background && (needsGeo != trackingLocation || needsBackgroundLocation != trackingLocationBackground) {
             if needsGeo { app.automationSensors.onLocation = { [weak self] location in self?.receive(location) } }
-            app.automationSensors.trackLocation(enabled:needsGeo,background:false); trackingLocation = needsGeo
+            // Register genuine background delivery while still in foreground.
+            app.automationSensors.trackLocation(enabled:needsGeo,background:needsBackgroundLocation)
+            trackingLocation = needsGeo; trackingLocationBackground = needsBackgroundLocation
         }
         if contexts.contains(where:{ $0.1.template.wifiEnabled }), Date().timeIntervalSince(lastNetworkRefresh) >= 10 {
             app.automationSensors.refreshNetwork(); lastNetworkRefresh = Date()
@@ -228,12 +232,25 @@ import EntrixyCore
             if background, let duration = backgroundDuration {
                 guard window.valid else { sending = false; return }
                 if let scopeID = app.beginBackgroundAutomatic(entry,readiness:result,duration:min(duration,window.remaining)) {
-                    await app.performAutomaticAction(entry,readiness:result)
+                    if app.backgroundActionScope?.transport == .serverRelay {
+                        if await app.prepareBackgroundRelay(entry,scopeID:scopeID), window.valid,
+                           let current = try? app.automationContext(.object(entry.target)), current.template == context.template {
+                            // Network setup must not turn old arrival evidence
+                            // into a delayed opening. Re-evaluate the real fix.
+                            let fresh = inspect(entry.target,template:current.template,isBLE:current.isBLE)
+                            readiness[entry.target] = fresh
+                            let recentArrival = routeArrivals[entry.target].map {
+                                $0.template == current.template && Date() >= $0.evaluatedAt && Date().timeIntervalSince($0.evaluatedAt) <= 2
+                            } ?? false
+                            if !fresh.routeMatched || recentArrival {
+                                await app.performAutomaticAction(entry,readiness:fresh)
+                            }
+                        }
+                    } else { await app.performAutomaticAction(entry,readiness:result) }
                     app.endBackgroundAutomatic(scopeID)
                 } else if !context.isBLE {
-                    // iOS cannot silently dial a SIM call or maintain Android's
-                    // permanent host service. Bring the person to the ordinary
-                    // protected card instead of claiming a physical success.
+                    // A phone call or a protected rule needs the ordinary
+                    // visible confirmation. Never grant silent opening rights.
                     consume(entry.target,route:result.routeMatched)
                     await AutomationNotifications.show(label:app.objectLabel(entry),target:entry.target)
                 }

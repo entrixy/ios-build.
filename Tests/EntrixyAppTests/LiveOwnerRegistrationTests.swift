@@ -122,6 +122,16 @@ private final class LiveRegistrationStorage: StateStorage {
             throw original
         }
     }
+    private func geoRouteProof(_ template:AutomationTemplate) throws -> AutomationReadiness {
+        let now = Date(); var runtime = AutomationRuntime(sessionStarted:now.timeIntervalSince1970-60)
+        var proof:AutomationReadiness?
+        for (i,distance) in [120.0,90,60,40,20].enumerated() {
+            let time = now.addingTimeInterval(Double(i*10-40))
+            runtime.receive(AutomationLocationFix(latitude:distance/111320,longitude:0,accuracyM:5,timestampMS:Int64(time.timeIntervalSince1970*1000)))
+            proof = runtime.evaluate(key:"route",template:template,date:time)
+        }
+        return try XCTUnwrap(proof)
+    }
     private func verifyVirtualControllerRoundTrip(_ model:AppModel,server host:String) async throws {
         let created = await model.createOwnerObject(server:host,label:"Isolated virtual socket audit",kind:"device",phone:"",url:"",secret:"",claimCode:"",registerDevice:true)
         XCTAssertTrue(created)
@@ -184,6 +194,43 @@ private final class LiveRegistrationStorage: StateStorage {
         let completed = await eventually { model.journal.first?.result == result }
         XCTAssertTrue(completed); XCTAssertEqual(model.journal.first?.level,"success")
         XCTAssertEqual(model.journal.count,1)
+        let target = ObjectReference.owned(server:host,objectID:object.id)
+        let context = try model.automationContext(.object(target))
+        var template = context.template
+        template.geoEnabled = true; template.geoMode = "route"; template.geoLat = 0; template.geoLon = 0
+        template.corridors = [[AutomationGeoPoint(lat:160/111320,lon:0),AutomationGeoPoint(lat:0,lon:0)]]
+        XCTAssertTrue(model.saveAutomation(context,template:template))
+        model.enterBackground()
+        model.ownerControl.suspend() // Simulate the read link lost during OS suspension.
+        let backgroundEntry = CatalogObject.owned(model.owners[0],try XCTUnwrap(model.owners[0].objects?.first))
+        let scope = try XCTUnwrap(model.beginBackgroundAutomatic(backgroundEntry,readiness:geoRouteProof(template),duration:20))
+        let reconnected = await model.prepareBackgroundRelay(backgroundEntry,scopeID:scope)
+        XCTAssertTrue(reconnected); XCTAssertFalse(model.canManageGuestAccess)
+        XCTAssertNil(model.ownerActionIntent(server:host,objectID:object.id))
+        // A newly delivered route fix is required AFTER reconnect, rather than
+        // weakening the two-second freshness of the original arrival.
+        let proof = try geoRouteProof(template)
+        let backgroundAction = Task { @MainActor in await model.performAutomaticAction(backgroundEntry,readiness:proof) }
+        let backgroundRequest = try await receive("sock_challenge_req")
+        let backgroundCommand = try XCTUnwrap(backgroundRequest["command_id"] as? String)
+        XCTAssertNotEqual(backgroundCommand,command)
+        let backgroundNonce = GuestCrypto.randomBytes(count:16)
+        try await send(["type":"sock_challenge","command_id":backgroundCommand,"nonce":backgroundNonce.base64EncodedString()])
+        let backgroundFire = try await receive("sock_fire")
+        let backgroundProof = Data(HMAC<SHA256>.authenticationCode(for:backgroundNonce,using:SymmetricKey(data:secret)).prefix(16))
+        XCTAssertEqual(backgroundFire["command_id"] as? String,backgroundCommand)
+        XCTAssertEqual(backgroundFire["nonce"] as? String,backgroundNonce.base64EncodedString())
+        XCTAssertEqual(backgroundFire["proof"] as? String,backgroundProof.base64EncodedString())
+        let backgroundResult = "Verified isolated background GEO response"
+        try await send(["type":"device_status","command_id":backgroundCommand,"message":backgroundResult,"level":"success","final":true])
+        await backgroundAction.value
+        XCTAssertEqual(model.journal.count,2)
+        XCTAssertEqual(model.journal.first?.who,ProductText.string("journal_who_geo"))
+        XCTAssertEqual(model.journal.first?.result,backgroundResult)
+        model.endBackgroundAutomatic(scope)
+        await model.performAutomaticAction(backgroundEntry,readiness:try geoRouteProof(template))
+        XCTAssertEqual(model.journal.count,2,"An expired scope cannot replay the arrival")
+        await model.resume()
         socket.cancel(with:.normalClosure,reason:nil)
         let offline = await eventually { model.ownerControl.readyForTap(server:host) && model.ownerControl.onlineDevices[host]?.contains(credentials.deviceID) != true }
         XCTAssertTrue(offline); XCTAssertEqual(model.objectAvailability(.owned(owner,object)),.offline)

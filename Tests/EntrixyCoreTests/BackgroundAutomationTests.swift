@@ -29,6 +29,19 @@ final class BackgroundAutomationTests: XCTestCase {
             XCTAssertThrowsError(try BackgroundActionScope(target:target,transport:.bluetooth,template:template,uptime:100,duration:seconds))
         }
     }
+    func testServerRelayRequiresConfiguredGEOAndPinsTheSameTargetAndDeadline() throws {
+        var template = AutomationTemplate(); template.timeEnabled = true
+        XCTAssertThrowsError(try BackgroundActionScope(target:target,transport:.serverRelay,template:template,uptime:100,duration:20))
+        template.geoEnabled = true
+        let scope = try BackgroundActionScope(target:target,transport:.serverRelay,template:template,uptime:100,duration:20)
+        XCTAssertTrue(scope.allows(target,template:template,uptime:119.9))
+        XCTAssertFalse(scope.allows(target,template:template,uptime:120))
+        XCTAssertFalse(scope.allows(.received(guestID:"another",objectID:"7"),template:template,uptime:101))
+        template.confirmEnabled = true
+        XCTAssertThrowsError(try BackgroundActionScope(target:target,transport:.serverRelay,template:template,uptime:100,duration:20))
+        template.confirmEnabled = false; template.authEnabled = true
+        XCTAssertThrowsError(try BackgroundActionScope(target:target,transport:.serverRelay,template:template,uptime:100,duration:20))
+    }
     func testCoalescedNearPacketsCannotRearmEvenAfterHoursOfSilence() {
         var rearm = BLEBackgroundRearm()
         for date in [100.0,1000,10000,20000] { XCTAssertFalse(rearm.receive(key:"gate",rssi:-40,radiusM:3,now:date)) }

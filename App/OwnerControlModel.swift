@@ -64,6 +64,9 @@ final class OwnerControlModel: ObservableObject {
     func readyForTap(server: String) -> Bool {
         active && app.canManageGuestAccess && links[server]?.authenticated == true && links[server]?.attempt == nil
     }
+    func readyForAuthorizedAction(server:String,target:ObjectReference,automatic:Bool) -> Bool {
+        active && app.allowsAction(target,automatic:automatic) && links[server]?.authenticated == true && links[server]?.attempt == nil
+    }
     private final class Link {
         let live: OwnerLiveTransport
         var authenticated = false
@@ -158,9 +161,10 @@ final class OwnerControlModel: ObservableObject {
         for server in Array(connections.keys) { connections[server] = .offline }
     }
     private func startMissing() {
-        guard active, app.canManageGuestAccess else { return }
+        guard active else { return }
         for server in Array(workers.keys) where !app.ownerAccessIsUsable(server) { removeServer(server,unavailable:app.owners.contains { $0.server == server && $0.ownershipLost == true }) }
-        for owner in app.owners where !owner.registrationPending && owner.ownershipLost != true && owner.recoveryPlan == nil && workers[owner.server] == nil {
+        for owner in app.owners where !owner.registrationPending && owner.ownershipLost != true && owner.recoveryPlan == nil && workers[owner.server] == nil &&
+            (app.canManageGuestAccess || app.backgroundRelayOwnerAllowed(owner.server)) {
             let server = owner.server, generation = UUID()
             generations[server] = generation
             workers[server] = Task { [weak self] in
@@ -170,7 +174,7 @@ final class OwnerControlModel: ObservableObject {
                           let owner = self.app.owners.first(where: { $0.server == server && $0.ownershipLost != true && $0.recoveryPlan == nil }) else { return }
                     // Do not create reconnect loops while the OS has suspended
                     // foreground use. resume() restores normal reconnection.
-                    if !self.app.canManageGuestAccess {
+                    if !self.app.canManageGuestAccess && !self.app.backgroundRelayOwnerAllowed(server) {
                         try? await Task.sleep(nanoseconds:1_000_000_000)
                         continue
                     }
@@ -219,7 +223,7 @@ final class OwnerControlModel: ObservableObject {
     }
 
     func execute(server: String, objectID: UUID, action: GuestAction) async {
-        guard active, app.canManageGuestAccess,
+        guard active, app.ownerPhysicalActionAllowed(server:server,objectID:objectID),
               let owner = app.owners.first(where: { $0.server == server }),
               let object = owner.objects?.first(where: { $0.id == objectID }), let numberID = object.numberID,
               object.pending == nil, object.available != false, let link = links[server], link.authenticated, link.attempt == nil else {
@@ -251,6 +255,13 @@ final class OwnerControlModel: ObservableObject {
                 link.live.close()
             }
             try await link.live.sendAction(frame)
+            // GEO keeps its bounded authority alive through the challenge and
+            // real result. The request itself is not a completed opening.
+            if !app.isForeground {
+                while !Task.isCancelled, link.attempt === attempt, app.backgroundRelayOwnerAllowed(server) {
+                    try await Task.sleep(nanoseconds:50_000_000)
+                }
+            }
         } catch {
             messageLevels[objectID] = "danger"
             messages[objectID] = "Не удалось получить результат команды. Автоматического повтора не будет."
@@ -336,7 +347,7 @@ final class OwnerControlModel: ObservableObject {
             guard let commandID = json["command_id"] as? String,
                   attempt.callID == nil || attempt.callID == commandID else { return }
             let target = ObjectReference.owned(server:server,objectID:attempt.objectID)
-            guard app.canManageGuestAccess,
+            guard app.ownerPhysicalActionAllowed(server:server,objectID:attempt.objectID),
                   app.owners.first(where: { $0.server == server })?.objects?.first(where: { $0.id == attempt.objectID }) == attempt.object,
                   try OwnerManualPolicy(attempt.object.localPolicy,readiness:app.conditionReadiness(target)).blockedReason == nil else { return }
             if let evidence = attempt.automatic, !app.automaticEvidenceValid(evidence,target:target) { return }

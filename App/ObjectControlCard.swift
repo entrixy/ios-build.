@@ -26,6 +26,10 @@ struct ObjectControlCard<MainLabel: View>: View {
         return template
     }
     private var distance: Double? { automation.readiness[entry.target]?.distanceM }
+    private var automaticReady: Bool {
+        guard let geo, geo.combineMode != "all" else { return false }
+        return automation.readiness[entry.target]?.ready == true
+    }
     private var approaching: Bool {
         guard let geo, geo.combineMode != "all", let distance else { return false }
         return distance <= Double(max((geo.radiusM ?? 30) + 250,300)) && automation.readiness[entry.target]?.matched != true
@@ -90,10 +94,10 @@ struct ObjectControlCard<MainLabel: View>: View {
             }
             if cameraOpen, let camera { ObjectCameraStream(context:camera) }
         }
-        .padding(14).background(approaching ? AppPalette.statusAmber : Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:18))
+        .padding(14).background(automaticReady ? AppPalette.statusReady : approaching ? AppPalette.statusAmber : Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:18))
         .animation(.easeInOut(duration:0.18),value:status)
         .onChange(of:status) { _ in dismissedStatus = nil }
-        .environment(\.colorScheme,approaching ? .light : colorScheme)
+        .environment(\.colorScheme,(approaching || automaticReady) ? .light : colorScheme)
         .onAppear { updateVisibility() }
         .onChange(of:camera) { value in if value == nil { cameraOpen = false } else { updateVisibility() } }
         .onChange(of:nearby) { _ in updateVisibility() }
