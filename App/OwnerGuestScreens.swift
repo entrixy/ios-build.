@@ -245,7 +245,7 @@ struct OwnerKeyScreen: View {
         List {
             if let key {
                 Section {
-                    Text(key.label).font(.subheadline.weight(.semibold))
+                    Text(key.label).font(AppTypography.heading)
                     Text(ownerKeyStatus(key)).foregroundStyle(Brand.secondaryInk)
                     KeyValueRow(title: ProductText.string("ble_server_label"), value: server)
                     KeyValueRow(title: ProductText.string("ios_object_count"), value: String((key.effectiveNumberIDs ?? key.numberIDs).count))

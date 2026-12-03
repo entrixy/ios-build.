@@ -54,7 +54,7 @@ struct GuestBLELifetimeEditor: View {
             VStack(alignment: .leading, spacing: 20) {
                 Text(label).foregroundStyle(Brand.secondaryInk)
                 let index = BLETokenLifetime.levels.firstIndex(of: seconds) ?? 5
-                Text(ProductText.string(keys[index])).font(.title2).frame(maxWidth: .infinity).accessibilityIdentifier("guest-ble-lifetime-value")
+                Text(ProductText.string(keys[index])).font(AppTypography.heading).frame(maxWidth: .infinity).accessibilityIdentifier("guest-ble-lifetime-value")
                 Slider(value: Binding(get: { Double(index) }, set: { seconds = BLETokenLifetime.levels[Int($0)] }),
                     in: 0...Double(BLETokenLifetime.levels.count-1), step: 1).accessibilityIdentifier("guest-ble-lifetime").tint(AppPalette.selected)
                 HStack { Text(ProductText.string(keys[0])); Spacer(); Text(ProductText.string(keys.last!)) }.font(AppTypography.footnote)
