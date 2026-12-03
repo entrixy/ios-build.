@@ -73,3 +73,11 @@ enum OriginPolicy {
             .queryItems?.contains(where: { $0.name == "mode" && $0.value == "logout" }) == true
     }
 }
+
+// Allows only renewal of server authority, never uploading with an expired lease.
+enum BackgroundPolicyRenewal {
+    static func allowed(tracking: Bool, serverAllowed: Bool, user: Int?, consent: Int?, systemEnabled: Bool) -> Bool {
+        guard tracking, serverAllowed, systemEnabled, let user = user, user > 0 else { return false }
+        return consent == user
+    }
+}

@@ -5,6 +5,15 @@ import CoreLocation
 @testable import Runner
 
 final class RunnerTests: XCTestCase {
+  func testBackgroundPolicyRenewalRequiresSameConsentingTrackingUser() {
+    XCTAssertTrue(BackgroundPolicyRenewal.allowed(tracking:true,serverAllowed:true,user:3,consent:3,systemEnabled:true))
+    XCTAssertFalse(BackgroundPolicyRenewal.allowed(tracking:false,serverAllowed:true,user:3,consent:3,systemEnabled:true))
+    XCTAssertFalse(BackgroundPolicyRenewal.allowed(tracking:true,serverAllowed:false,user:3,consent:3,systemEnabled:true))
+    XCTAssertFalse(BackgroundPolicyRenewal.allowed(tracking:true,serverAllowed:true,user:3,consent:4,systemEnabled:true))
+    XCTAssertFalse(BackgroundPolicyRenewal.allowed(tracking:true,serverAllowed:true,user:nil,consent:nil,systemEnabled:true))
+    XCTAssertFalse(BackgroundPolicyRenewal.allowed(tracking:true,serverAllowed:true,user:3,consent:3,systemEnabled:false))
+  }
+
   func testBridgeOnlyAcceptsExactMainFrameOrigins() {
     XCTAssertTrue(OriginPolicy.bridgeAllowed(document: OriginPolicy.primary, frame: OriginPolicy.primary, mainFrame: true))
     XCTAssertFalse(OriginPolicy.bridgeAllowed(document: OriginPolicy.primary, frame: OriginPolicy.primary, mainFrame: false))

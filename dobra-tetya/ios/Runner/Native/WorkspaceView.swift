@@ -398,11 +398,14 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
         }
     }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard (UIApplication.shared.applicationState == .active || backgroundEligible), OriginPolicy.trusted(web.url), tracking || singleFix,
+        guard (UIApplication.shared.applicationState == .active || backgroundRenewalEligible), OriginPolicy.trusted(web.url), tracking || singleFix,
               let fix = locations.last, fix.horizontalAccuracy >= 0, fix.horizontalAccuracy <= 200,
               fix.timestamp.timeIntervalSinceNow >= -30, fix.timestamp.timeIntervalSinceNow <= 5,
               CLLocationCoordinate2DIsValid(fix.coordinate), fix.coordinate.latitude.isFinite,
               fix.coordinate.longitude.isFinite, fix.horizontalAccuracy.isFinite else { return }
+        // A suspended timer can outlive the 30s lease. Renew on the CoreLocation
+        // wakeup before using any fix; the server rechecks role, schedule and trip.
+        if !singleFix && !policyFresh { refreshPolicy(force: true); return }
         guard singleFix || lastFix == nil || fix.timestamp.timeIntervalSince(lastFix!) >= interval else { return }
         lastFix = fix.timestamp; singleFix = false; fixTimeout?.invalidate()
         upload(fix)
@@ -424,6 +427,12 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
         tracking = false; singleFix = false; lastFix = nil
         pendingLocationAction = nil; fixTimeout?.invalidate(); location.stopUpdatingLocation(); state()
     }
+    private var backgroundRenewalEligible: Bool {
+        return BackgroundPolicyRenewal.allowed(tracking: tracking,
+            serverAllowed: geoPolicy?.allowed ?? false, user: geoPolicy?.user_id,
+            consent: backgroundConsentUID, systemEnabled: location.allowsBackgroundLocationUpdates)
+    }
+
     private var backgroundEligible: Bool {
         guard let policy = geoPolicy else { return false }
         return tracking && policy.allowed && policyFresh && backgroundConsentUID == policy.user_id
@@ -519,9 +528,11 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     }
 
     private func refreshPolicy(force: Bool = false) {
-        if !policyFresh { revokeServerLocation() }
+        let renewInBackground = backgroundRenewalEligible
+        let expiredBackgroundLease = !policyFresh && renewInBackground
+        if !policyFresh && !renewInBackground { revokeServerLocation() }
         guard !policyBusy, let origin = web.url, OriginPolicy.trusted(origin),
-              !loading, (UIApplication.shared.applicationState == .active || backgroundEligible) else { return }
+              !loading, (UIApplication.shared.applicationState == .active || renewInBackground) else { return }
         let now = ProcessInfo.processInfo.systemUptime
         guard force || now - lastPolicyRequest >= 10 else { return }
         lastPolicyRequest = now; policyBusy = true
@@ -549,6 +560,9 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
                 if self.tracking {
                     self.location.allowsBackgroundLocationUpdates = self.backgroundConsentUID == policy.user_id
                     self.location.desiredAccuracy = policy.trip_id > 0 ? kCLLocationAccuracyBest : kCLLocationAccuracyHundredMeters
+                    // Obtain a new fix under the renewed lease, rather than upload
+                    // the fix received while server authority was expired.
+                    if expiredBackgroundLease { self.lastFix = nil; self.location.stopUpdatingLocation() }
                     self.location.startUpdatingLocation()
                 }
                 else if !self.singleFix { self.location.stopUpdatingLocation() }

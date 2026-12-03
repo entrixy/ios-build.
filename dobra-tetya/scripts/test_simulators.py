@@ -51,6 +51,10 @@ def main():
     ipad=next((t['identifier'] for t in types if '.iPad-Pro-13-inch-M4' in t['identifier']),None)
     if not ipad: raise RuntimeError('Required iPad simulator absent')
     devices=[('iPhone-16','com.apple.CoreSimulator.SimDeviceType.iPhone-16'),('iPhone-11','com.apple.CoreSimulator.SimDeviceType.iPhone-11'),('iPhone-16-Pro-Max','com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max'),('iPad-Pro-13',ipad)]
+    selected=os.environ.get('DT_TEST_DEVICE')
+    if selected:
+        devices=[item for item in devices if item[0]==selected]
+        if not devices: raise RuntimeError('Unknown simulator selection')
     if prepared.exists():
         item=json.loads(prepared.read_text());uuid.UUID(item['device'])
         if item['source_sha']!=source or item['runtime']!=runtime or item['model']!=devices[0][0]: raise RuntimeError('Prepared simulator belongs to another scenario')

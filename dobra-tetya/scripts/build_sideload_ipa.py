@@ -9,12 +9,12 @@ def main():
     verify(output('xcodebuild','-version'),output('xcrun','--sdk','iphoneos','--show-sdk-version'))
     env=dict(os.environ,DT_SIDELOAD_NO_PUSH='1')
     env.pop('DT_FIREBASE_PLIST',None)
-    subprocess.run(['flutter','build','ipa','--release','--no-codesign','--build-number','50'],env=env,check=True)
+    subprocess.run(['flutter','build','ipa','--release','--no-codesign','--build-number','51'],env=env,check=True)
     archive=Path('build/ios/archive/Runner.xcarchive')
     app=archive/'Products/Applications/Runner.app'
     info=plistlib.loads((app/'Info.plist').read_bytes())
     assert info['CFBundleIdentifier']=='ru.tyotya.nanny.ios'
-    assert info['CFBundleVersion']=='50'
+    assert info['CFBundleVersion']=='51'
     assert info['DTSDKName'].startswith('iphoneos26')
     assert output('lipo','-archs',str(app/info['CFBundleExecutable']))=='arm64'
     assert not (app/'GoogleService-Info.plist').exists(), 'Sideload build must not bundle a fake Firebase config'
@@ -29,7 +29,7 @@ def main():
     if payload.exists(): shutil.rmtree(payload)
     payload.mkdir()
     shutil.copytree(app,payload/'Runner.app',symlinks=True)
-    name='dobraya-tetya-ios-1.1.44-50-sideload.ipa'
+    name='dobraya-tetya-ios-1.1.44-51-sideload.ipa'
     subprocess.run(['/usr/bin/zip','-qry',name,'Payload'],cwd=target,check=True)
     ipa=target/name
     with zipfile.ZipFile(ipa) as z:
