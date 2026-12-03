@@ -17,6 +17,11 @@ final class RunnerTests: XCTestCase {
     XCTAssertFalse(clock.maySend(now:320,interval:300))
     XCTAssertTrue(clock.shouldProbe(now:321,interval:300))
     XCTAssertTrue(clock.maySend(now:31,interval:10),"active trip keeps server10s interval")
+    for seconds in [10.0,30.0,300.0] {
+      var stationary=GeoSampleSchedule();stationary.probed(now:0);stationary.stored(now:0)
+      XCTAssertFalse(stationary.maySend(now:seconds-0.1,interval:seconds))
+      XCTAssertTrue(stationary.shouldProbe(now:seconds,interval:seconds))
+    }
   }
   func testServerStoredFalseIsNotLostDuringGeoDecoding() throws {
     let data=Data("{\"ok\":true,\"user_id\":3,\"allowed\":true,\"trip_id\":0,\"interval\":300,\"lease_seconds\":30,\"stored\":false}".utf8)

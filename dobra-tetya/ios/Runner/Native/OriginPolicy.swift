@@ -93,7 +93,7 @@ struct GeoSampleSchedule {
             && (attemptedAt == nil || now - attemptedAt! >= 10)
     }
     func shouldProbe(now: TimeInterval, interval: TimeInterval) -> Bool {
-        return maySend(now:now,interval:interval) && (probedAt == nil || now - probedAt! >= 20)
+        return maySend(now:now,interval:interval) && (probedAt == nil || now - probedAt! >= min(20, interval))
     }
     mutating func probed(now: TimeInterval) { probedAt = now }
     mutating func attempted(now: TimeInterval) { attemptedAt = now }

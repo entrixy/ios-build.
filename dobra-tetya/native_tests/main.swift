@@ -51,4 +51,9 @@ sampling.stored(now:21)
 check(!sampling.maySend(now:320,interval:300),"stored point respects interval")
 check(sampling.shouldProbe(now:321,interval:300),"stationary deadline independent of movement")
 check(sampling.maySend(now:31,interval:10),"trip10s server interval")
+for sampleInterval in [10.0,30.0,300.0] {
+    var stationary=GeoSampleSchedule();stationary.probed(now:0);stationary.stored(now:0)
+    check(!stationary.maySend(now:sampleInterval-0.1,interval:sampleInterval),"no early stationary transmission")
+    check(stationary.shouldProbe(now:sampleInterval,interval:sampleInterval),"stationary probe honors server interval including10s trips")
+}
 print("OriginPolicy: \(checks) checks passed")
