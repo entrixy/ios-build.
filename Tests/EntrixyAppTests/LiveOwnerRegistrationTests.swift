@@ -400,7 +400,7 @@ private final class LiveRegistrationStorage: StateStorage {
                 target.guests.first?.objects.first?.label == "iOS live renamed"
                     && target.guests.first?.welcome == "Updated audit welcome"
             }
-            XCTAssertTrue(refreshedBackup,"Restored access must refresh current encrypted metadata; transport=\(target.guestRefreshFailureForTesting ?? "none"); state=\(target.syncFailure ?? "none"); foreground=\(target.isForeground); busy=\(target.busy)")
+            XCTAssertTrue(refreshedBackup,"Restored access must refresh current encrypted metadata; transport=\(target.guestRefreshFailureForTesting ?? "none"); foreground=\(target.isForeground); busy=\(target.busy)")
             await target.passManager.reload()
             let managementReady = await eventually {
                 !target.passManager.busy && target.passManager.snapshots[received.id] != nil
