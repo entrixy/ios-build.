@@ -12,7 +12,7 @@ struct LocalResetScreen: View {
                 ScrollView {
                     VStack(alignment:.leading,spacing:20) {
                         Text(ProductText.string("ios_reset_explanation")).fixedSize(horizontal:false,vertical:true)
-                        Text(ProductText.string("ios_reset_backup_warning")).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                        Text(ProductText.string("ios_reset_backup_warning")).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                         AppField(ProductText.string("ios_reset_confirmation")) {
                             TextField("RESET",text:$confirmation).keyboardType(.asciiCapable)
                                 .textInputAutocapitalization(.characters).autocorrectionDisabled()

@@ -99,12 +99,12 @@ private struct IncomingMessageDialog: View {
     var body: some View {
         AppDialogSurface {
             VStack(alignment:.leading,spacing:18) {
-                Text(ProductText.string("msg_incoming_title")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(ProductText.string("msg_incoming_title")).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("incoming-message-title")
                 if let sender = manager.sender(message) {
-                    Text(sender).font(.subheadline.weight(.semibold))
+                    Text(sender).font(AppTypography.heading)
                 } else if let guest = app.guests.first(where:{ $0.id == message.guestID }) {
-                    Text(guest.invite.server).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                    Text(guest.invite.server).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                 }
                 if let text = try? manager.text(message) {
                     Text(productLinkified(text)).textSelection(.enabled).privacySensitive()

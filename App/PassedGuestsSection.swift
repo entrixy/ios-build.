@@ -21,7 +21,7 @@ private struct PassedGuestsContent: View {
     }
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
-            if otherSection, !visible.isEmpty { Text(ProductText.string("delegate_create")).font(.headline).padding(.top,12) }
+            if otherSection, !visible.isEmpty { Text(ProductText.string("delegate_create")).font(AppTypography.heading).padding(.top,12) }
             ForEach(visible) { record in
                 PassedGuestCard(record:record,edit:{ editing = record },message:{ messaging = record },remove:{ app.guestRemovalTarget = .passed(record) })
                     .disabled(manager.busy || app.ownerBusy || app.busy || !app.canManageGuestAccess)
@@ -51,7 +51,7 @@ private struct PassedGuestCard: View {
                 HStack(spacing:12) {
                     GuestKeyAvatar()
                     VStack(alignment:.leading,spacing:5) {
-                        Text(record.label).font(.headline).foregroundStyle(Brand.ink)
+                        Text(record.label).font(AppTypography.heading).foregroundStyle(Brand.ink)
                         Text(ProductText.string("guests_objects_count",record.parts.reduce(0) { $0 + $1.objects.count })).font(.footnote)
                         if !record.parts.allSatisfy({ $0.state == .active }) { Text(passedAccessStatus(record)).font(.footnote) }
                     }.foregroundStyle(Brand.secondaryInk).frame(maxWidth:.infinity,alignment:.leading)
@@ -61,7 +61,7 @@ private struct PassedGuestCard: View {
             if expanded {
                 CenteredIconActions {
                     GuestIconButton("gearshape",label:ProductText.string("guests_edit_desc"),action:edit)
-                    ClipboardCopyButton(record.link?.url ?? "") { Image(systemName:"doc.on.doc") }.buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("btn_copy")).disabled(record.link == nil)
+                    ClipboardCopyButton(record.link?.url ?? "",compact:true) { Image(systemName:"doc.on.doc") }.buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("btn_copy")).disabled(record.link == nil)
                     GuestIconButton("qrcode",label:"QR") { showingQR = true }.disabled(record.link == nil)
                     if let link = record.link {
                         ShareLink(item:link.url) { Image(systemName:"square.and.arrow.up").resizable().scaledToFit().frame(width:24,height:24) }

@@ -72,13 +72,6 @@ struct ObjectControlCard<MainLabel: View>: View {
                         .accessibilityValue(cameraOpen ? ProductText.string("btn_close") : ProductText.string("btn_open"))
                 }
             }
-            if geo != nil {
-                Label {
-                    Text(distance.map { ProductText.string("action_distance_to", ProductText.string("action_dist_meters",Int($0.rounded()))) } ?? ProductText.string("action_distance_unknown"))
-                } icon: { Image(systemName:"location") }
-                    .font(.caption).foregroundStyle(Brand.ink)
-                    .accessibilityIdentifier("object-distance-" + entry.target.id)
-            }
             if let status, status != dismissedStatus {
                 HStack(alignment:.center,spacing:8) {
                     Text(ProductText.systemMessage(status)).font(.caption).fixedSize(horizontal:false,vertical:true)
@@ -87,7 +80,7 @@ struct ObjectControlCard<MainLabel: View>: View {
                         Image(systemName:"xmark").font(.system(size:12)).frame(width:28,height:28)
                     }.buttonStyle(.plain).accessibilityLabel(ProductText.string("btn_close"))
                 }.padding(.leading,12).padding(.trailing,4).padding(.vertical,6)
-                    .foregroundStyle(["error","danger"].contains(statusLevel) ? Color.white : statusLevel == "warning" ? AppPalette.inkOnLight : Brand.ink)
+                    .foregroundStyle(["error","danger"].contains(statusLevel) ? Color.white : AppPalette.inkOnLight)
                     .background(statusColor,in:RoundedRectangle(cornerRadius:12))
                     .accessibilityIdentifier("object-inline-status-" + entry.target.id)
                     .transition(.opacity.combined(with:.move(edge:.top)))
@@ -97,7 +90,7 @@ struct ObjectControlCard<MainLabel: View>: View {
         .padding(14).background(automaticReady ? AppPalette.statusReady : approaching ? AppPalette.statusAmber : Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:18))
         .animation(.easeInOut(duration:0.18),value:status)
         .onChange(of:status) { _ in dismissedStatus = nil }
-        .environment(\.colorScheme,(approaching || automaticReady) ? .light : colorScheme)
+        .environment(\.colorScheme,automaticReady ? .dark : approaching ? .light : colorScheme)
         .onAppear { updateVisibility() }
         .onChange(of:camera) { value in if value == nil { cameraOpen = false } else { updateVisibility() } }
         .onChange(of:nearby) { _ in updateVisibility() }
@@ -109,5 +102,49 @@ struct ObjectControlCard<MainLabel: View>: View {
     private func updateVisibility() {
         guard let camera else { return }
         if camera.configuration.showWhen == "always" || (camera.configuration.showWhen == "nearby" && nearby) || (camera.configuration.showWhen == "call" && pendingCall) { cameraOpen = true }
+    }
+}
+
+
+/// Android ActionCard: the GEO pin and distance follow the source in the SAME
+/// small metadata row beneath the object name, never below the whole avatar.
+struct ObjectControlMetadata: View {
+    @EnvironmentObject private var app:AppModel
+    @ObservedObject var automation:AutomationCoordinator
+    let entry:CatalogObject
+    private var geo:AutomationTemplate? {
+        guard let value = try? app.automationContext(.object(entry.target)).template,value.geoEnabled else { return nil }
+        return value
+    }
+    private var distance:Double? { automation.readiness[entry.target]?.distanceM }
+    private var distanceText:String? {
+        guard let distance,distance.isFinite,distance >= 0 else { return nil }
+        if distance < 1000 { return ProductText.string("action_dist_meters",Int(distance)) }
+        if distance < 10000 { return ProductText.string("action_dist_km",distance/1000) }
+        return ProductText.string("action_dist_km_int",Int(distance/1000))
+    }
+    private var tint:Color {
+        guard let geo,geo.geoLat != nil,geo.geoLon != nil else { return AppPalette.errorSurface }
+        if geo.combineMode != "all",automation.readiness[entry.target]?.ready == true { return .white }
+        guard let distance else { return Brand.ink }
+        let radius = Double(geo.radiusM ?? 30)
+        if distance <= radius { return AppPalette.statusReady }
+        if geo.combineMode != "all",distance <= max(radius+250,300) { return .black }
+        return Brand.ink
+    }
+    var body: some View {
+        HStack(alignment:.center,spacing:0) {
+            ObjectSourceLabel(entry:entry)
+            if geo != nil {
+                HStack(spacing:4) {
+                    Image(systemName:"mappin.and.ellipse").font(.system(size:12))
+                    if let distanceText { Text(distanceText).font(AppTypography.caption) }
+                }.foregroundStyle(tint).padding(.leading,12)
+                    .accessibilityElement(children:.combine)
+                    .accessibilityLabel(distanceText.map { ProductText.string("action_distance_to",$0) } ?? ProductText.string("action_distance_unknown"))
+                    .accessibilityIdentifier("object-distance-" + entry.target.id)
+            }
+        }
+        .accessibilityIdentifier("object-metadata-" + entry.target.id)
     }
 }

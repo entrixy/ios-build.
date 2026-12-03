@@ -136,8 +136,12 @@ final class PasswordEntryControlTests: XCTestCase {
             XCTAssertTrue(close.isHittable); close.tap()
             let dismissed=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in !generation.exists },object:nil)
             XCTAssertEqual(XCTWaiter.wait(for:[dismissed],timeout:10),.completed)
+            let ordinaryKeyboard=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in
+                let key=app.keyboards.keys["a"]
+                return key.exists && key.isHittable
+            },object:nil)
+            XCTAssertEqual(XCTWaiter.wait(for:[ordinaryKeyboard],timeout:10),.completed)
             print("SYSTEM_PASSWORD_AFTER_DISMISS mode=\(mode)\n" + app.debugDescription)
-            first.tap()
         }
         if generation.waitForExistence(timeout:5) { declineGeneration() }
         // A first character can trigger the native offer asynchronously. This

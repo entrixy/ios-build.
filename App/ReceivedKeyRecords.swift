@@ -60,7 +60,7 @@ struct ReceivedKeySettingsRow: View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "link").foregroundStyle(Brand.ink).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 7) {
-                Text(record.title).font(.headline)
+                Text(record.title).font(AppTypography.heading)
                 if let primary = record.primary { ConnectionLabel(guestID: primary.id, paused: primary.paused) }
                 else { Text(ProductText.string("guests_key_awaiting_bundle")).font(.footnote).foregroundStyle(Brand.secondaryInk) }
                 if !record.objectNames.isEmpty { Text(record.objectNames).font(.caption).foregroundStyle(Brand.secondaryInk) }

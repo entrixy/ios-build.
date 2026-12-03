@@ -18,7 +18,7 @@ private struct DelegationInboxContent: View {
                 Section(ProductText.string("ios_transfers_accepted")) {
                     ForEach(app.receivedDelegations) { receipt in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(receipt.link.server).font(.headline)
+                            Text(receipt.link.server).font(AppTypography.heading)
                             Text(ProductText.string("ios_parts_installed_fmt",receipt.guestIDs.count)).foregroundStyle(Brand.secondaryInk)
                         }
                     }
@@ -51,12 +51,12 @@ struct DelegationImportSection: View {
     let input: String
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            if let message = manager.message { Text(ProductText.systemMessage(message)).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
+            if let message = manager.message { Text(ProductText.systemMessage(message)).font(AppTypography.body).foregroundStyle(Brand.secondaryInk) }
             if let pending = manager.preview {
-                Text(ProductText.string("ios_delegated_access")).font(.headline)
+                Text(ProductText.string("ios_delegated_access")).font(AppTypography.heading)
                 KeyValueRow(title: ProductText.string("ble_server_label"), value: pending.link.server)
                 KeyValueRow(title: ProductText.string("ios_key_parts"), value: String(pending.parts.count))
-                Text(ProductText.string("ios_accept_transfer_hint")).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                Text(ProductText.string("ios_accept_transfer_hint")).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                 Button(ProductText.string("ios_transfer_accept")) { Task { await manager.accept() } }.buttonStyle(PrimaryActionStyle()).disabled(manager.busy)
             } else {
                 Button { Task { await manager.inspect(input) } } label: {

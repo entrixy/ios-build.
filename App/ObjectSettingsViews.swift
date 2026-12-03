@@ -88,7 +88,12 @@ struct ObjectSourceLabel: View {
         switch entry.kind { case "ble": return "wave.3.right"; case "call": return "phone"; case "webhook": return "link"; default: return "cpu" }
     }
     var body: some View {
-        Label(entry.sourceLabel, systemImage: symbol).font(AppTypography.detail).foregroundStyle(Brand.ink)
+        HStack(spacing:4) {
+            Image(systemName:symbol).font(.system(size:12)).frame(width:14,alignment:.leading)
+            Text(entry.sourceLabel).font(AppTypography.caption)
+        }.foregroundStyle(Brand.ink)
+            .accessibilityElement(children:.combine).accessibilityLabel(entry.sourceLabel)
+            .accessibilityIdentifier("object-source-" + entry.target.id)
     }
 }
 
@@ -153,7 +158,7 @@ struct ObjectSettingsRows: View {
                     }
                 } label: {
                     HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(model.objectLabel(entry)).font(AppTypography.heading).foregroundStyle(Brand.ink)
                             ObjectSourceLabel(entry: entry)
                             if case let .owned(_, object) = entry, object.pending != nil {
@@ -280,7 +285,7 @@ struct BLEInformationDialog: View {
             TimelineView(.periodic(from:.now,by:1)) { timeline in
                 VStack(alignment:.leading,spacing:16) {
                     Text(model.catalogObject(target).map { model.objectLabel($0) } ?? ProductText.string("set_info"))
-                        .font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                        .font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     if let entry = model.catalogObject(target), case .owned(let owner,_) = entry,
                        model.ownerAccessIsUsable(owner.server), let info = model.bleInformation[target] {
                         KeyValueRow(title:ProductText.string("ble_info_battery"),value:"\(info.batteryPercent)%")

@@ -17,11 +17,11 @@ private struct MessageListContent: View {
                     NavigationLink { ReadMessageScreen(manager: manager, messageID: row.id) } label: {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text(row.readAt == nil ? ProductText.string("ios_message_new") : ProductText.string("ios_message_by_key")).font(.headline)
+                                Text(row.readAt == nil ? ProductText.string("ios_message_new") : ProductText.string("ios_message_by_key")).font(AppTypography.heading)
                                 Spacer()
                                 Text(ProductText.date(row.receivedAt)).font(.caption).foregroundStyle(Brand.secondaryInk)
                             }
-                            if let sender = manager.sender(row) { Text(sender).font(.subheadline.weight(.semibold)) }
+                            if let sender = manager.sender(row) { Text(sender).font(AppTypography.heading) }
                             Text((try? manager.text(row)) ?? ProductText.string("ios_message_decrypt_failed")).lineLimit(2).foregroundStyle(Brand.secondaryInk)
                         }.padding(.vertical, 5)
                     }
@@ -32,7 +32,7 @@ private struct MessageListContent: View {
                     ForEach(app.outgoingMessages) { row in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(row.text).foregroundStyle(Brand.ink)
-                            Text(outgoingMessageStatus(row)).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                            Text(outgoingMessageStatus(row)).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                             Text(ProductText.date(row.created)).font(.caption).foregroundStyle(Brand.secondaryInk)
                         }.padding(.vertical, 5)
                     }
@@ -52,9 +52,9 @@ struct ReadMessageScreen: View {
         List {
             if let saved {
                 Section {
-                    Text(ProductText.string("ios_message_by_key")).font(.headline)
-                    Text(ProductText.date(saved.receivedAt)).font(.subheadline).foregroundStyle(Brand.secondaryInk)
-                    if let sender = manager.sender(saved) { Text(sender).font(.headline) }
+                    Text(ProductText.string("ios_message_by_key")).font(AppTypography.heading)
+                    Text(ProductText.date(saved.receivedAt)).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
+                    if let sender = manager.sender(saved) { Text(sender).font(AppTypography.heading) }
                     if let guest = app.guests.first(where: { $0.id == saved.guestID }) { KeyValueRow(title: ProductText.string("ble_server_label"), value: guest.invite.server) }
                     if let text = try? manager.text(saved) { Text(text).textSelection(.enabled) }
                     else { Text(ProductText.string("ios_message_decrypt_failed")).foregroundStyle(Brand.secondaryInk) }
@@ -80,17 +80,17 @@ struct ComposeMessageScreen: View {
                 if let latest {
                     Section {
                         Text(latest.text)
-                        Text(outgoingMessageStatus(latest)).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                        Text(outgoingMessageStatus(latest)).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                     }
                 }
                 Section {
-                    Text(ProductText.string("ios_message_recipient")).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                    Text(ProductText.string("ios_message_recipient")).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                     AppField(ProductText.string("ios_message_text")) {
                         TextField(ProductText.string("ios_message_text"), text: $text, axis: .vertical).lineLimit(3...6)
                             .accessibilityIdentifier("message-text")
                     }
                     Text("\(text.count) / 500").font(.caption).foregroundStyle(Brand.secondaryInk)
-                    if let notice = manager.message { Text(ProductText.systemMessage(notice)).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
+                    if let notice = manager.message { Text(ProductText.systemMessage(notice)).font(AppTypography.body).foregroundStyle(Brand.secondaryInk) }
                     Button {
                         Task {
                             let previous = Set(app.outgoingMessages.map(\.id))

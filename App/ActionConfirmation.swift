@@ -40,10 +40,10 @@ struct ActionConfirmation: View {
         AppDialogSurface {
             VStack(alignment: .leading, spacing: 16) {
                 Text(needsSetup ? ProductText.string("code_title") : objectLabel)
-                    .font(.title3.bold()).foregroundStyle(Brand.ink).accessibilityAddTraits(.isHeader)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(Brand.ink).accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("action-confirmation-title")
                 if needsSetup {
-                    Text(ProductText.string("code_setup_hint")).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                    Text(ProductText.string("code_setup_hint")).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                     field(ProductText.string("code_field"),text:$code)
                     field(ProductText.string("code_field_repeat"),text:$repeatedCode)
                     Text(ProductText.string("code_forgot_warning")).font(.footnote).foregroundStyle(AppPalette.destructive)
@@ -61,7 +61,7 @@ struct ActionConfirmation: View {
                                 .accessibilityLabel(objectLabel).accessibilityIdentifier("action-object-image")
                         }
                         Text(ProductText.string(guestIntent != nil ? "ios_request_open_question" : model.catalogObject(request.target)?.kind == "call" ? "ios_manual_call_question" : "ios_manual_open_question",objectLabel))
-                            .font(.body).frame(maxWidth:.infinity,alignment:.leading)
+                            .font(AppTypography.body).frame(maxWidth:.infinity,alignment:.leading)
                     }
                 }
                 if let message { Text(ProductText.systemMessage(message)).font(.footnote).foregroundStyle(AppPalette.destructive) }

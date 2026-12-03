@@ -106,6 +106,7 @@ struct RootView: View {
     @State private var claimDeviceCredentials: DeviceCredentialsPrompt?
     private let showAddKeyOnLaunch: Bool
     @Binding private var pendingURL: URL?
+    @StateObject private var clipboard = ClipboardKeyIntake()
 
     init(initialTab: AppTab = .control, showAddKey: Bool = false, pendingURL: Binding<URL?> = .constant(nil)) {
         _selectedTab = State(initialValue: initialTab)
@@ -184,8 +185,13 @@ struct RootView: View {
             if showAddKeyOnLaunch {
                 try? await Task.sleep(nanoseconds: 400_000_000)
                 adding = true
-            }
+            } else { inspectClipboard() }
         }
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didBecomeActiveNotification)) { _ in inspectClipboard() }
+        .onChange(of:model.hasTaskDialog) { if !$0 { inspectClipboard() } }
+        .onChange(of:model.busy) { if !$0 { inspectClipboard() } }
+        .onChange(of:model.ownerBusy) { if !$0 { inspectClipboard() } }
+        .onChange(of:model.errorMessage) { if $0 == nil { inspectClipboard() } }
         .onChange(of: pendingURL) { url in
             if let url { pendingURL = nil; receiveURL(url) }
         }
@@ -195,7 +201,7 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for:.entrixyAutomationFocus)) { _ in
             selectedTab = model.navigationState.resolve(.control); userPickedTab = true
         }
-        .onChange(of:model.canManageGuestAccess) { if $0 { model.diagnostics.offerConsent() } }
+        .onChange(of:model.canManageGuestAccess) { if $0 { inspectClipboard(); model.diagnostics.offerConsent() } }
         .onChange(of:language) { _ in model.promotions.languageChanged() }
         .sheet(isPresented: $adding) { KeyImportScreen(input: $input) }
         .sheet(item:$deviceClaimFlow,onDismiss:{
@@ -214,6 +220,21 @@ struct RootView: View {
         }
         .appMessageDialog("Entrixy",message:model.errorMessage ?? "",actionTitle:ProductText.string("btn_understood"),isPresented:Binding(get: { model.errorMessage != nil && !adding }, set: { if !$0 && !adding { model.errorMessage = nil } }))
     }
+    private func inspectClipboard() {
+        #if DEBUG && targetEnvironment(simulator)
+        // Ordinary layout fixtures must never consume the runner's clipboard.
+        if StageTwoCapture.current != nil && !ProcessInfo.processInfo.arguments.contains("--ui-clipboard-intake") { return }
+        #endif
+        guard UIApplication.shared.applicationState == .active,!adding,pendingURL == nil,
+              deviceClaimFlow == nil,claimDeviceCredentials == nil,companyObjectFlow == nil else { return }
+        Task { @MainActor in
+            guard let text = await clipboard.detect(in:model),!adding,pendingURL == nil,
+                  model.canManageGuestAccess,!model.hasTaskDialog,deviceClaimFlow == nil,claimDeviceCredentials == nil,companyObjectFlow == nil else { return }
+            if let company = try? CompanyInvite.parse(text) { await model.receiveCompanyInvite(company) }
+            else { input = text; adding = true }
+        }
+    }
+
     private func receiveURL(_ url: URL) {
         if url.isFileURL, ["eib","ekb"].contains(url.pathExtension.lowercased()) {
             selectedTab = .settings; userPickedTab = true; model.settingsRequest = .system

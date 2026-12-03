@@ -14,7 +14,7 @@ struct OwnerPhoneRequestDialog: View {
             let objectLabel = app.objectLabel(.owned(owner,object))
             AppDialogSurface {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text(ProductText.string("confirm_title")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                    Text(ProductText.string("confirm_title")).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     HStack(alignment:.top,spacing:16) {
                         CatalogAvatar(entry:.owned(owner,object),size:64)
                             .accessibilityElement(children:.ignore).accessibilityAddTraits(.isImage)
@@ -62,9 +62,9 @@ struct OwnerCatalogControlCard: View {
         }) {
             HStack(spacing: 16) {
                 CatalogStatusAvatar(entry: entry, control: control)
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(app.objectLabel(entry)).font(AppTypography.heading).foregroundStyle(.primary)
-                    ObjectSourceLabel(entry: entry)
+                    ObjectControlMetadata(automation:app.automation,entry:entry)
 
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }

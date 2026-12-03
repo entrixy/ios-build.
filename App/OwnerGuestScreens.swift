@@ -84,7 +84,7 @@ struct IssueOwnerKeyScreen: View {
                             }
                         }
                         if let company { CompanyGrantSummary(company:company) }
-                        else if let editingKey { Text(editingKey.label).font(.headline) }
+                        else if let editingKey { Text(editingKey.label).font(AppTypography.heading) }
                     } else {
                     AppField(ProductText.string("guests_default_name")) {
                         TextField(ProductText.string("guests_default_name"), text: $label)
@@ -159,7 +159,7 @@ struct IssueOwnerKeyScreen: View {
                 }
                 if !forCompany, selected, object.kind != "ble", let camera = object.localConfiguration?.camera, camera.enabled, !camera.url.isEmpty {
                     Toggle(ProductText.string("guests_grant_video"), isOn: Binding(get: { draft.streams[number] ?? true }, set: { draft.streams[number] = $0 }))
-                        .tint(AppPalette.selected).font(.subheadline).padding(.leading, 30)
+                        .tint(AppPalette.selected).font(AppTypography.body).padding(.leading, 30)
                 }
             }
         }
@@ -245,7 +245,7 @@ struct OwnerKeyScreen: View {
         List {
             if let key {
                 Section {
-                    Text(key.label).font(.title3.bold())
+                    Text(key.label).font(.subheadline.weight(.semibold))
                     Text(ownerKeyStatus(key)).foregroundStyle(Brand.secondaryInk)
                     KeyValueRow(title: ProductText.string("ble_server_label"), value: server)
                     KeyValueRow(title: ProductText.string("ios_object_count"), value: String((key.effectiveNumberIDs ?? key.numberIDs).count))

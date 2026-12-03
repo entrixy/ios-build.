@@ -74,8 +74,8 @@ struct HelpScreen: View {
                 Text(ProductText.string("help_subtitle_short")).font(.footnote).foregroundStyle(Brand.secondaryInk).padding(.bottom,4)
                 ForEach(sections,id:\.0) { section in
                     VStack(alignment:.leading,spacing:10) {
-                        Text(ProductText.string(section.0)).font(.headline)
-                        Text(ProductText.string(section.1)).font(.body).lineSpacing(3)
+                        Text(ProductText.string(section.0)).font(AppTypography.heading)
+                        Text(ProductText.string(section.1)).font(AppTypography.body).lineSpacing(3)
                     }.frame(maxWidth:.infinity,alignment:.leading).padding(16).background(Color(uiColor:.secondarySystemGroupedBackground),in:RoundedRectangle(cornerRadius:16))
                 }
                 Link(destination:guide) { Label(ProductText.string("help_full_guide"),systemImage:"arrow.up.right.square") }.buttonStyle(PrimaryActionStyle())

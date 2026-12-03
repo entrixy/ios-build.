@@ -21,7 +21,7 @@ struct QRScannerScreen: View {
                     ScannerView(onResult: onResult, onError: { problem = $0 })
                         .overlay(alignment: .bottom) {
                             Text(problem ?? ProductText.string("ios_qr_instruction"))
-                                .font(.subheadline).padding(16).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)).padding()
+                                .font(AppTypography.body).padding(16).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)).padding()
                         }
                 } else if permission == .authorized {
                     EmptyScreen(image: "icon-key", title: ProductText.string("ios_qr_temporary"), detail: ProductText.string("ios_qr_choose_photo"))

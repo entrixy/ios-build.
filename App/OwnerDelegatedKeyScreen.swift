@@ -13,10 +13,10 @@ struct OwnerDelegatedKeyScreen: View {
         List {
             if let key {
                 Section {
-                    Text(key.label).font(.headline)
-                    if let message = app.ownerMessages[server] { Text(ProductText.systemMessage(message)).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
+                    Text(key.label).font(AppTypography.heading)
+                    if let message = app.ownerMessages[server] { Text(ProductText.systemMessage(message)).font(AppTypography.body).foregroundStyle(Brand.secondaryInk) }
                     Text(ownerDelegatedStatus(key)).foregroundStyle(Brand.secondaryInk)
-                    if let message = app.ownerDelegationMessages[keyID] { Text(ProductText.systemMessage(message)).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
+                    if let message = app.ownerDelegationMessages[keyID] { Text(ProductText.systemMessage(message)).font(AppTypography.body).foregroundStyle(Brand.secondaryInk) }
                     KeyValueRow(title: ProductText.string("ble_server_label"), value: server)
                 }
                 Section(ProductText.string("settings_tab_objects")) {

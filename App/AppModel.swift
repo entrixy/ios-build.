@@ -2199,7 +2199,9 @@ final class AppModel: ObservableObject {
                 delegations = previousPending; androidPendingGuests = previousImported; throw error
             }
             delegationInbox.discardGroups([id])
+            for keyID in importedIDs { ClipboardKeyIntake.ignoreID(keyID) }
             for guest in removed {
+                ClipboardKeyIntake.ignore(guest.invite)
                 remoteNotifications.removed(guest.invite)
                 for object in guest.objects {
                     let key = AvatarCache.key(guestID: guest.id, objectID: object.id)
@@ -3468,6 +3470,15 @@ extension AppModel {
         catch {
             selectedOwnerServer = priorServer; outgoingMessages = priorOutgoing; bleAutomationDisarmed = priorLatches
             errorMessage = ProductText.string("ios_server_save_failed"); return false
+        }
+        // A copied owner-issued link must not return as a guest after forgetting its server.
+        if let owner {
+            for key in owner.issuedKeys ?? [] {
+                if let pair = try? key.secrets(masterKey:owner.masterKey),
+                   let invite = try? GuestInvite.parse("https://" + host + "/key#" + pair.userKey + GuestCrypto.base64URL(pair.bundleKey)) {
+                    ClipboardKeyIntake.ignore(invite)
+                }
+            }
         }
         // No registration, delete, revoke or other server request is sent.
         ownerControl.removeServer(host)

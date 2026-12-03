@@ -1,5 +1,6 @@
 #if DEBUG && targetEnvironment(simulator)
 import SwiftUI
+import CoreLocation
 import EntrixyCore
 
 enum StageTwoCapture: String, CaseIterable {
@@ -81,6 +82,7 @@ struct StageTwoRoot: View {
         _model = StateObject(wrappedValue:Self.makeModel(route:route))
     }
     @MainActor private static func makeModel(route:StageTwoCapture) -> AppModel {
+        if ProcessInfo.processInfo.arguments.contains("--ui-clear-test-clipboard") { UIPasteboard.general.items = [] }
         var state = SavedState(identity: Data(repeating: 83, count: 32), guests: [])
         let liveContact = ContactPickerLiveReceipt.enabled
         if liveContact { state = SavedState(identity:GuestCrypto.randomBytes(count:32),guests:[]) }
@@ -122,6 +124,10 @@ struct StageTwoRoot: View {
             }
             if route == .ownerConfirmation { object.localPolicy = Data(#"{"confirm_on":true}"#.utf8) }
             if route == .ownerCodeConfirmation { object.localPolicy = Data(#"{"auth_on":true,"auth":"pin"}"#.utf8) }
+            if route == .ownerObjects,ProcessInfo.processInfo.arguments.contains("--ui-geo-card") {
+                var template = AutomationTemplate(); template.geoEnabled = true; template.geoLat = 0; template.geoLon = 0; template.radiusM = 30
+                object.localPolicy = try! template.data()
+            }
             owner.objects = [object]
             if route == .ownerIssued || route == .ownerPhoneRequest {
                 var key = try! OwnerIssuedKey(owner:owner,label:"Анна",numberIDs:[7],welcome:"Добро пожаловать во двор.",nativeOnly:false,confirmation:false)
@@ -157,6 +163,10 @@ struct StageTwoRoot: View {
         if liveContact {
             do { try ContactPickerLiveReceipt.begin() }
             catch { app.errorMessage = "Native contact receipt initialization failed" }
+        }
+        if route == .ownerObjects,ProcessInfo.processInfo.arguments.contains("--ui-geo-card"),let owner = app.owners.first,let object = owner.objects?.first {
+            let fix = CLLocation(coordinate:CLLocationCoordinate2D(latitude:150/111195.080233533,longitude:0),altitude:0,horizontalAccuracy:5,verticalAccuracy:5,timestamp:Date())
+            app.automation.captureDistanceFixture(fix,target:.owned(server:owner.server,objectID:object.id))
         }
         if route == .promotion { app.promotions = AppPromotions(app:app,storage:StagePromotionStorage(),api:StagePromotionAPI()) }
         if route == .incomingMessage { app.messages = MessageManager(app:app,acknowledgements:StageMessageAcknowledgements()) }

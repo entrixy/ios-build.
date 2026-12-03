@@ -342,3 +342,16 @@ extension AppModel {
         }
     }
 }
+
+#if DEBUG && targetEnvironment(simulator)
+extension AutomationCoordinator {
+    /// A named UI geometry fixture evaluates one synthetic CLLocation through
+    /// production runtime code. It never starts the automatic action loop.
+    func captureDistanceFixture(_ location:CLLocation,target:ObjectReference) {
+        guard StageTwoCapture.current != nil,ProcessInfo.processInfo.arguments.contains("--ui-geo-card"),
+              let context = try? app.automationContext(.object(target)) else { return }
+        receive(location)
+        readiness[target] = inspect(target,template:context.template,isBLE:context.isBLE)
+    }
+}
+#endif

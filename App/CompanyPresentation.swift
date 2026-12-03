@@ -48,8 +48,8 @@ struct CompanyGrantSummary: View {
             HStack(spacing:12) {
                 CompanyAvatar(company:company)
                 VStack(alignment:.leading,spacing:5) {
-                    Text(company.name).font(.headline)
-                    Text(company.domain ?? ProductText.string("org_domain_none")).font(.subheadline).foregroundStyle(company.proven ? Brand.ink : AppPalette.destructive)
+                    Text(company.name).font(AppTypography.heading)
+                    Text(company.domain ?? ProductText.string("org_domain_none")).font(AppTypography.body).foregroundStyle(company.proven ? Brand.ink : AppPalette.destructive)
                 }
             }
             Text(ProductText.string("guests_org_note")).font(.footnote).foregroundStyle(Brand.secondaryInk)
@@ -67,14 +67,14 @@ struct CompanyRequestDialog: View {
     var body: some View {
         AppDialogSurface {
             VStack(alignment:.leading,spacing:18) {
-                Text(ProductText.string(granted ? "org_ask_granted_title" : "org_ask_title")).font(.title3.bold())
+                Text(ProductText.string(granted ? "org_ask_granted_title" : "org_ask_title")).font(.subheadline.weight(.semibold))
                 HStack(spacing:12) {
                     CompanyAvatar(company:company)
                     VStack(alignment:.leading,spacing:5) {
-                        Text(company.name).font(.headline)
+                        Text(company.name).font(AppTypography.heading)
                         if let domain = company.domain, let url = URL(string:"https://" + domain) {
-                            Link(destination:url) { Label(domain,systemImage:"arrow.up.right.square").font(.subheadline).foregroundStyle(company.proven ? Brand.ink : AppPalette.destructive) }
-                        } else { Text(ProductText.string("org_domain_none")).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
+                            Link(destination:url) { Label(domain,systemImage:"arrow.up.right.square").font(AppTypography.body).foregroundStyle(company.proven ? Brand.ink : AppPalette.destructive) }
+                        } else { Text(ProductText.string("org_domain_none")).font(AppTypography.body).foregroundStyle(Brand.secondaryInk) }
                     }
                 }
                 Text(ProductText.string(granted ? "org_ask_granted_body" : (hasObjects ? "org_ask_body" : "org_ask_no_objects")))

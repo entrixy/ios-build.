@@ -28,7 +28,7 @@ private struct BLEPermissionsContent: View {
             if records.isEmpty { Text(ProductText.string("ios_ble_access_changes_empty")).foregroundStyle(Brand.secondaryInk) }
             ForEach(records) { record in
                 Section {
-                    Text(guestLabel(record)).font(.headline)
+                    Text(guestLabel(record)).font(AppTypography.heading)
                     Text(record.revoked ? ProductText.string("ios_ble_owner_deny") : ProductText.string("ios_ble_owner_allow"))
                     Text(status(record)).foregroundStyle(Brand.secondaryInk)
                     if record.controllerResult == 0x41 {

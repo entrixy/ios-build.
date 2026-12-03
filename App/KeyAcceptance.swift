@@ -28,10 +28,10 @@ struct KeyAcceptanceDialog: View {
     var body: some View {
         AppDialogSurface {
             VStack(alignment:.leading,spacing:18) {
-                Text(ProductText.string("key_added_title")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(ProductText.string("key_added_title")).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("key-accepted-title")
                 if needsGeo || needsWiFi {
-                    Text(ProductText.string("key_added_ready_head")).font(.subheadline.weight(.semibold))
+                    Text(ProductText.string("key_added_ready_head")).font(AppTypography.heading)
                     if needsWiFi { check("ready_wifi",ready:sensors.network != nil ? true : (locationAllowed ? false : nil)) }
                     if needsGeo {
                         check("ready_location_gps",ready:CLLocationManager.locationServicesEnabled())
@@ -40,7 +40,7 @@ struct KeyAcceptanceDialog: View {
                 } else { Text(ProductText.string("key_added_body")) }
                 if let welcome = guest?.welcome,!welcome.isEmpty {
                     VStack(alignment:.leading,spacing:8) {
-                        Text(ProductText.string("owner_says_label")).font(.subheadline.bold())
+                        Text(ProductText.string("owner_says_label")).font(AppTypography.heading)
                         Text(productLinkified(welcome)).textSelection(.enabled).privacySensitive()
                             .accessibilityIdentifier("key-owner-welcome")
                     }
@@ -55,7 +55,7 @@ struct KeyAcceptanceDialog: View {
         HStack(spacing:10) {
             Image(systemName:ready == true ? "checkmark.circle.fill" : ready == false ? "xmark.circle.fill" : "questionmark.circle")
                 .foregroundStyle(ready == true ? Color.green : ready == false ? AppPalette.destructive : Brand.secondaryInk)
-            Text(ProductText.string(key)).font(.subheadline)
+            Text(ProductText.string(key)).font(AppTypography.body)
         }
     }
 }

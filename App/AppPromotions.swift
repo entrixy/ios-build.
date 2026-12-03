@@ -159,7 +159,7 @@ struct PromotionCard: View {
                             if let body = promo.body { Text(body).font(.system(size:12)).opacity(0.8).lineLimit(4) }
                         }.frame(maxWidth:.infinity,alignment:.leading)
                         if let button = promo.buttonText {
-                            Button { clicked(promo) } label: { Text(button).font(.subheadline.weight(.semibold)) }
+                            Button { clicked(promo) } label: { Text(button).font(AppTypography.heading) }
                                 .buttonStyle(SecondaryActionStyle()).accessibilityIdentifier("promotion-action")
                                 .fixedSize(horizontal:true,vertical:false)
                         }

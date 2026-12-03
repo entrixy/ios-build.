@@ -44,7 +44,7 @@ private struct BLEPairingContent: View {
             if let message = model.message { Section { Text(ProductText.systemMessage(message)).foregroundStyle(Brand.secondaryInk) } }
             ForEach(records) { record in
                 Section {
-                    Text(record.label).font(.headline)
+                    Text(record.label).font(AppTypography.heading)
                     Text(status(record)).foregroundStyle(Brand.secondaryInk)
                     if record.phase == .confirmed {
                         NavigationLink(ProductText.string("ios_ble_guest_access")) { BLEPermissionsScreen(server: server, deviceID: record.deviceID) }

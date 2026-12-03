@@ -108,6 +108,15 @@ private final class RecordingOwnerAPI: OwnerTransport {
     func remove(id: String) { removed.append(id) }
 }
 
+@MainActor private final class RecordingIncomingWebhook: PhoneWebhookSending {
+    var calls:[Data] = []
+    var beforeSend:(() -> Void)?
+    func send(url:String,body:Data) async throws -> PhoneWebhookReply {
+        calls.append(body); beforeSend?()
+        return try PhoneWebhook.reply(status:200,data:Data(#"{"level":"success","message":"Receiver accepted the signed request"}"#.utf8))
+    }
+}
+
 private final class RecordingOwnerChannel: OwnerLiveTransport {
     let frames: AsyncThrowingStream<Data, Error>
     private let continuation: AsyncThrowingStream<Data, Error>.Continuation
@@ -1240,6 +1249,52 @@ extension OwnerAccountTests {
         await read.value; await revoke.value
         XCTAssertEqual(f.api.keyMutations,before+1)
         XCTAssertEqual(f.model.owners.first?.issuedKeys?.first?.state,.revoked)
+    }
+
+    @MainActor func testSignedGuestWebhookRunsOnceInBackgroundWithoutGEOOrManualOwnerRights() async throws {
+        let storage = OwnerMemoryStorage(),api = RecordingOwnerAPI(),sender = RecordingIncomingWebhook()
+        let app = AppModel(storage:storage,ownerAPI:api)
+        defer { app.suspend() }
+        _ = await app.addOwner(server:"owner.invalid",accessCode:"")
+        let created = await app.createOwnerObject(server:"owner.invalid",label:"Local webhook",kind:"webhook",phone:"",url:"https://receiver.invalid/open",secret:"fixture-secret",claimCode:"",webhookMode:"phone")
+        XCTAssertTrue(created)
+        let issued = await app.createOwnerKey(server:"owner.invalid",label:"Guest",numberIDs:[7],welcome:"",nativeOnly:false,confirmation:false)
+        XCTAssertTrue(issued)
+        let owner = try XCTUnwrap(app.owners.first),key = try XCTUnwrap(owner.issuedKeys?.first)
+        let pair = try key.secrets(masterKey:owner.masterKey)
+        let signed = try GuestPress.frame(userKey:pair.userKey,host:owner.server,numberID:7,wireAction:"open")
+        let press = try XCTUnwrap((JSONSerialization.jsonObject(with:signed) as? [String:Any])?["press"])
+        let channel = RecordingOwnerChannel();api.liveChannel = channel
+        app.ownerControl.suspend()
+        app.ownerControl = OwnerControlModel(app:app,webhook:sender,notices:RecordingPhoneNotices())
+        app.ownerControl.resume()
+        try await waitForOwner { app.ownerControl.connections[owner.server] == .connected }
+        app.enterBackground()
+        XCTAssertFalse(app.canManageGuestAccess);XCTAssertNil(app.backgroundActionScope)
+        sender.beforeSend = {
+            XCTAssertEqual(storage.state?.journal?.count,1)
+            app.enterBackground()
+            XCTAssertFalse(Task.isCancelled,"A signed incoming HTTP operation keeps its bounded execution window")
+        }
+        let frame:[String:Any] = ["type":"do_webhook","call_id":"signed-background-webhook","number_id":7,"user_key_id":17,"action":"open","press":press]
+        channel.emit(frame)
+        try await waitForOwner { app.journal.first?.result == "Receiver accepted the signed request" && channel.writes.contains { $0["type"] as? String == "webhook_result" && $0["level"] as? String == "success" } }
+        XCTAssertEqual(sender.calls.count,1);XCTAssertEqual(app.journal.count,1)
+        XCTAssertTrue(channel.writes.contains { $0["type"] as? String == "webhook_result" && $0["level"] as? String == "success" })
+        channel.emit(frame);channel.emit(["type":"devices_online","device_ids":[42]])
+        try await waitForOwner { app.ownerControl.onlineDevices[owner.server]?.contains(42) == true }
+        XCTAssertEqual(sender.calls.count,1,"The same durable guest press must never dispatch another POST")
+        XCTAssertTrue(app.ownerControl.phoneRequests.isEmpty)
+    }
+    @MainActor func testChangedObjectCannotUseAPhoneRequestFromBeforeItsEdit() async throws {
+        let f = try await pendingPhoneFixture();defer { f.model.suspend();f.control.suspend() }
+        f.channel.emit(f.frame);try await waitForOwner { f.control.phoneRequests.count == 1 }
+        let request = try XCTUnwrap(f.control.phoneRequests.first)
+        let saved = await f.model.renameOwnerObject(server:request.server,objectID:request.objectID,label:"Changed after request")
+        XCTAssertTrue(saved)
+        await f.control.approve(request)
+        XCTAssertEqual(f.calls(),0);XCTAssertTrue(f.model.journal.isEmpty)
+        XCTAssertTrue(f.control.phoneRequests.isEmpty)
     }
 
     @MainActor func testExpiredGuestPhoneRequestCannotDialOrCreateHistory() async throws {

@@ -8,6 +8,7 @@ struct OwnerPhoneRequest: Identifiable {
     let server: String
     let callID: String
     let objectID: UUID
+    let object: OwnerObject
     let keyID: UUID
     let press: [String: Any]
     let needsConfirmation: Bool
@@ -38,6 +39,7 @@ final class OwnerControlModel: ObservableObject {
     private var webhookPositionTasks: [ObjectReference: Task<Void, Never>] = [:]
     private var webhookPositionGeneration: [ObjectReference: UUID] = [:]
     private var acceptedWebhookRequests = Set<String>()
+    private var incomingWebhookOperations: [ObjectReference:UUID] = [:]
     private var active = false
     private var ownerChanges: AnyCancellable?
     private var workers: [String: Task<Void, Never>] = [:]
@@ -135,7 +137,7 @@ final class OwnerControlModel: ObservableObject {
     /// Keep authenticated read sessions while iOS grants execution time. Commands
     /// remain gated by AppModel.foreground; a disconnect never replays an action.
     func pauseForBackground() {
-        webhookTasks.values.forEach { $0.cancel() }
+        for (target,task) in webhookTasks where incomingWebhookOperations[target] == nil { task.cancel() }
         webhookPositionTasks.values.forEach { $0.cancel() }
         webhookPositionTasks.removeAll(); webhookPositionGeneration.removeAll()
         // An authenticated incoming request is not a physical command. Keep
@@ -148,7 +150,7 @@ final class OwnerControlModel: ObservableObject {
         active = false
         webhookTasks.values.forEach { $0.cancel() }
         webhookPositionTasks.values.forEach { $0.cancel() }; webhookPositionTasks.removeAll(); webhookPositionGeneration.removeAll()
-        acceptedWebhookRequests.removeAll()
+        acceptedWebhookRequests.removeAll(); incomingWebhookOperations.removeAll()
         for (id, task) in notifyPhoneTasks { task.cancel(); notices.remove(id: id) }
         notifyPhoneTasks.removeAll()
         requestExpiryTasks.values.forEach { $0.cancel() }; requestExpiryTasks.removeAll()
@@ -304,10 +306,8 @@ final class OwnerControlModel: ObservableObject {
         }
         if type == "do_webhook" {
             if let request = try? verifiedPhoneRequest(json, server: server, webhookOnly: true) {
-                if app.isForeground {
-                    acceptedWebhookRequests.insert(request.id)
-                    Task { [weak self] in await self?.phoneWebhook(server: server, objectID: request.objectID, request: request) }
-                } else { enqueuePhoneRequest(request) }
+                acceptedWebhookRequests.insert(request.id)
+                Task { [weak self] in await self?.phoneWebhook(server: server, objectID: request.objectID, request: request) }
             }
             return
         }
@@ -405,8 +405,8 @@ final class OwnerControlModel: ObservableObject {
         let verified = try key.verifyPress(press,server:server,numberID:number,expectedAction:expectedAction)
         let nonceScope = key.company == nil ? key.id.uuidString + ":" : ""
         try app.consumeOwnerPress(server + ":" + nonceScope + verified.nonce)
-        return OwnerPhoneRequest(server: server, callID: callID, objectID: object.id, keyID: key.id,
-            press: press, needsConfirmation: json["type"] as? String == "confirm_request",expiresAt:clock().addingTimeInterval(60))
+        return OwnerPhoneRequest(server: server, callID: callID, objectID: object.id, object:object, keyID: key.id,
+            press: press, needsConfirmation: json["type"] as? String == "confirm_request",expiresAt:clock().addingTimeInterval(webhookOnly ? 20 : 60))
     }
     private func removePhoneRequest(_ id:String) {
         requestExpiryTasks.removeValue(forKey:id)?.cancel()
@@ -418,7 +418,7 @@ final class OwnerControlModel: ObservableObject {
         let invalid = phoneRequests.filter { request in
             guard request.expiresAt > clock(),let owner = app.owners.first(where: { $0.server == request.server && $0.ownershipLost != true }),
                   let object = owner.objects?.first(where: { $0.id == request.objectID && $0.pending == nil && $0.available != false }),
-                  let number = object.numberID,
+                  object == request.object,let number = object.numberID,
                   (try? owner.authorizedGuest(localID: request.keyID, numberID: number)) != nil else { return true }
             return !(object.kind == "call" || (object.kind == "webhook" && object.routing["webhook_mode"] == "phone")) || (object.kind == "call" && owner.callPreference(guestID:request.keyID,numberID:number)?.reaction == "off")
         }
@@ -477,8 +477,7 @@ final class OwnerControlModel: ObservableObject {
         prunePhoneRequests()
         guard let object = app.owners.first(where: { $0.server == request.server })?.objects?.first(where: { $0.id == request.objectID }) else { return }
         if object.kind == "webhook" {
-            guard app.canManageGuestAccess,request.expiresAt > clock(),phoneRequests.contains(where:{ $0.id == request.id }) else { return }
-            if !request.needsConfirmation { acceptedWebhookRequests.insert(request.id); removePhoneRequest(request.id) }
+            guard app.canManageGuestAccess,request.needsConfirmation,request.expiresAt > clock(),phoneRequests.contains(where:{ $0.id == request.id }) else { return }
             await phoneWebhook(server: request.server, objectID: request.objectID, request: request)
         }
         else if phoneBusy() { await decline(request,status:"busy") }
@@ -552,25 +551,51 @@ final class OwnerControlModel: ObservableObject {
     func phoneWebhook(server: String, objectID: UUID, action requested: GuestAction = .open, request: OwnerPhoneRequest? = nil) async {
         defer { if let request { acceptedWebhookRequests.remove(request.id) } }
         let target = ObjectReference.owned(server: server, objectID: objectID)
-        guard (active || !app.isForeground), app.ownerPhysicalActionAllowed(server:server,objectID:objectID), !webhookInFlight.contains(target),
+        let incomingOperation = UUID()
+        var incomingWindow: BackgroundExecutionWindow?
+        defer {
+            incomingWindow?.end()
+            if incomingWebhookOperations[target] == incomingOperation { incomingWebhookOperations.removeValue(forKey:target) }
+        }
+        var objectNumber = 0
+        func canDispatch() -> Bool {
+            guard let request else { return app.ownerPhysicalActionAllowed(server:server,objectID:objectID) }
+            return active && app.canServeOwnerEvents(server) && request.expiresAt > clock() &&
+                links[server]?.authenticated == true && incomingWindow?.valid == true &&
+                incomingWebhookOperations[target] == incomingOperation &&
+                (try? app.owners.first(where:{ $0.server == server })?.authorizedGuest(localID:request.keyID,numberID:objectNumber)) != nil
+        }
+        guard (active || !app.isForeground),
+              (request == nil ? app.ownerPhysicalActionAllowed(server:server,objectID:objectID) : app.canServeOwnerEvents(server)), !webhookInFlight.contains(target),
               let owner = app.owners.first(where: { $0.server == server }),
               let object = owner.objects?.first(where: { $0.id == objectID && $0.kind == "webhook" && $0.pending == nil && $0.available != false }),
               object.routing["webhook_mode"] == "phone", let number = object.numberID,
               let url = object.routing["webhook_url"], let secret = object.routing["webhook_secret"] else { return }
+        objectNumber = number
         if request == nil, !app.ownerManualActionAllowed(object, server: server, action: requested) { return }
         var who = app.ownerActionWho(server:server,objectID:objectID), direction: GuestAction? = requested
         if let request {
-            guard request.server == server, request.objectID == objectID,request.expiresAt > clock(),
+            guard request.server == server, request.objectID == objectID,request.object == object,request.expiresAt > clock(),
                   links[server]?.authenticated == true,
                   let key = try? owner.authorizedGuest(localID: request.keyID, numberID: number) else { return }
             do { _ = try key.verifyPress(request.press,server:server,numberID:number,expectedAction:request.press["action"] as? String ?? "") }
             catch { await decline(request); return }
             if request.needsConfirmation {
-                guard phoneRequests.contains(where: { $0.id == request.id }), let link = links[server], link.authenticated else { return }
+                guard app.canManageGuestAccess,phoneRequests.contains(where: { $0.id == request.id }) else { return }
+            } else { guard acceptedWebhookRequests.remove(request.id) != nil else { return } }
+            let window = BackgroundExecutionWindow()
+            guard window.begin(seconds:min(20,request.expiresAt.timeIntervalSince(clock())),expiration:{ [weak self] in
+                guard self?.incomingWebhookOperations[target] == incomingOperation else { return }
+                self?.incomingWebhookOperations.removeValue(forKey:target)
+                self?.webhookTasks[target]?.cancel()
+            }) else { return }
+            incomingWindow = window; incomingWebhookOperations[target] = incomingOperation
+            if request.needsConfirmation {
+                guard let link = links[server],link.authenticated else { return }
                 removePhoneRequest(request.id)
                 do { try await link.live.sendAction(JSONSerialization.data(withJSONObject: ["type": "confirm_response", "call_id": request.callID, "accept": true])) }
                 catch { return }
-            } else { guard acceptedWebhookRequests.remove(request.id) != nil else { return } }
+            }
             who = ProductText.string("journal_who_guest", key.label)
             let signed = request.press["action"] as? String ?? ""
             direction = signed.isEmpty ? nil : GuestAction(rawValue: signed)
@@ -579,7 +604,7 @@ final class OwnerControlModel: ObservableObject {
         let toggles = metadata?["wh_toggle"] as? Int == 1
         let action = PhoneWebhook.action(requested: direction, toggles: toggles, position: positions[server]?[number])
         guard let body = try? PhoneWebhook.request(numberID: number, action: action, secret: secret),
-              app.ownerPhysicalActionAllowed(server:server,objectID:objectID), !webhookInFlight.contains(target),
+              canDispatch(), !webhookInFlight.contains(target),
               app.owners.first(where: { $0.server == server })?.objects?.first(where: { $0.id == objectID }) == object else { return }
         webhookInFlight.insert(target)
         defer { webhookInFlight.remove(target); webhookTasks.removeValue(forKey: target) }
@@ -587,11 +612,11 @@ final class OwnerControlModel: ObservableObject {
         let entry = JournalEntry(who: who, what: metadata?["label"] as? String ?? "Объект", actionKey: actionKey,
             result: "Результат запроса не получен", level: "warning")
         app.recordAction(entry)
-        guard app.journal.contains(where: { $0.id == entry.id }), app.ownerPhysicalActionAllowed(server:server,objectID:objectID) else { return }
+        guard app.journal.contains(where: { $0.id == entry.id }), canDispatch() else { return }
         app.noteAutomationAttempt(.owned(server:server,objectID:objectID))
         let task = Task {
             try Task.checkCancellation()
-            guard app.ownerPhysicalActionAllowed(server:server,objectID:objectID) else { throw BLETransportFailure.cancelled }
+            guard canDispatch() else { throw BLETransportFailure.cancelled }
             return try await webhook.send(url:url,body:body)
         }
         webhookTasks[target] = task

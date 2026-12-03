@@ -64,10 +64,10 @@ struct PrimaryActionStyle: ButtonStyle {
 }
 
 enum AppTypography {
-    static let heading = Font.subheadline.weight(.semibold)
-    static let body = Font.subheadline
-    static let detail = Font.footnote
-    static let footnote = Font.caption
+    static let heading = Font.footnote.weight(.semibold)
+    static let body = Font.footnote
+    static let detail = Font.caption
+    static let footnote = Font.caption2
     static let caption = Font.caption2
 }
 
@@ -292,7 +292,7 @@ struct AppDialogSurface<Content:View,Footer:View>: View {
                 VStack(spacing:hasFooter ? DesignMetrics.dialogGap : 0) {
                     let available = max(1,proxy.size.height-2*(DesignMetrics.dialogOuterInset+DesignMetrics.dialogPadding)-(hasFooter ? footerHeight+DesignMetrics.dialogGap : 0))
                     ScrollView {
-                        content().frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
+                        content().font(AppTypography.body).frame(maxWidth:.infinity,alignment:.leading).fixedSize(horizontal:false,vertical:true)
                             .background(GeometryReader { size in Color.clear.preference(key:DialogContentHeight.self,value:size.size.height) })
                     }.scrollIndicators(.hidden)
                         .frame(height:min(contentHeight > 0 ? contentHeight : available,available))
@@ -327,8 +327,8 @@ struct AppConfirmationDialog: View {
     var body: some View {
         AppDialogSurface {
             VStack(alignment: .leading, spacing: 18) {
-                Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
-                Text(ProductText.systemMessage(message)).font(.body).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                Text(ProductText.systemMessage(message)).font(AppTypography.body).fixedSize(horizontal: false, vertical: true)
 
             }
         } footer: {
@@ -379,7 +379,7 @@ extension View {
         modifier(TaskDialog(presented:isPresented) {
             AppDialogSurface {
                 VStack(alignment:.leading,spacing:18) {
-                    Text(title).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                    Text(title).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     Text(ProductText.systemMessage(message)).fixedSize(horizontal:false,vertical:true)
                 }
             } footer: {

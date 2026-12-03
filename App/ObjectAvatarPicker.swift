@@ -13,7 +13,7 @@ struct ObjectAvatarPicker: View {
     var body: some View {
         AppDialogSurface {
             VStack(alignment: .leading, spacing: 20) {
-                Text(ProductText.string("avatar_picker_title")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(ProductText.string("avatar_picker_title")).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 14) {
                     ForEach(0..<8) { index in
                         Button { Task { await save(preset: index, jpeg: nil) } } label: {

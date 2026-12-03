@@ -16,8 +16,8 @@ private struct PassedAccessContent: View {
             ForEach(app.passedAccess) { record in
                 NavigationLink { PassedAccessDetail(manager: manager, accessID: record.id) } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(record.label).font(.headline)
-                        Text(passedAccessStatus(record)).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                        Text(record.label).font(AppTypography.heading)
+                        Text(passedAccessStatus(record)).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                     }.padding(.vertical, 5)
                 }
             }
@@ -86,7 +86,7 @@ struct PassAccessForm: View {
                     }
                     if accessID == nil { AppField(ProductText.string("guests_welcome_label")) { TextField(ProductText.string("guests_welcome_hint"),text:$welcome,axis:.vertical).lineLimit(2...5) } }
                 }
-                Section { Text(ProductText.string("guests_objects_allowed")).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
+                Section { Text(ProductText.string("guests_objects_allowed")).font(AppTypography.body).foregroundStyle(Brand.secondaryInk) }
                 ForEach(hosts,id:\.self) { host in
                     Section {
                         ForEach(options.filter { $0.source.invite.server == host }) { option in row(option) }
@@ -158,11 +158,11 @@ struct PassedAccessDetail: View {
         List {
             if let record {
                 Section {
-                    Text(record.label).font(.headline)
+                    Text(record.label).font(AppTypography.heading)
                     Text(passedAccessStatus(record)).foregroundStyle(Brand.secondaryInk)
                     KeyValueRow(title: ProductText.string("ble_server_label"), value: record.server)
                     KeyValueRow(title: ProductText.string("ios_source_keys"), value: String(record.parts.count))
-                    if let message = manager.message { Text(ProductText.systemMessage(message)).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
+                    if let message = manager.message { Text(ProductText.systemMessage(message)).font(AppTypography.body).foregroundStyle(Brand.secondaryInk) }
                 }
                 if let link = record.link, let url = URL(string: link.url) {
                     Section {

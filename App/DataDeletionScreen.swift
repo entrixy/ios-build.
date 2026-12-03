@@ -40,13 +40,13 @@ struct DataDeletionForm: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(server).font(.headline)
+                    Text(server).font(AppTypography.heading)
                     if let result = receipt?.result {
                         Text(ProductText.string(result.status == .pending ? "ios_deletion_pending" : "ios_deletion_complete"))
                             .accessibilityIdentifier("data-deletion-status")
                         if result.status == .pending {
                             Text(ProductText.string("ios_deletion_due", ProductText.date(Date(timeIntervalSince1970: TimeInterval(result.expectedBy)), timeStyle: .omitted)))
-                                .font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                                .font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                         }
                         Button(ProductText.string("ios_deletion_check")) { refresh() }.buttonStyle(SecondaryActionStyle()).disabled(working)
                     } else {
@@ -67,7 +67,7 @@ struct DataDeletionForm: View {
                         }
                         Text(ProductText.string("ios_deletion_" + scope.rawValue + "_hint")).foregroundStyle(Brand.secondaryInk)
                         if scope == .account {
-                            Text(owner?.serverSettings?.accountEmail ?? "").font(.subheadline)
+                            Text(owner?.serverSettings?.accountEmail ?? "").font(AppTypography.body)
                             AppField(ProductText.string("account_password")) {
                                 SecureField(ProductText.string("account_password"), text: $password).textContentType(.password)
                                     .keyboardType(.asciiCapable).textInputAutocapitalization(.never).autocorrectionDisabled().serverField()

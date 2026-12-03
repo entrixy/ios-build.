@@ -57,13 +57,59 @@ final class NavigationUITests: XCTestCase {
         }
         activeApp = nil
     }
-    private func launch(_ route: String) -> XCUIApplication {
+    private func launch(_ route: String,extraArguments:[String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["--stage-two", route, "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launchArguments = ["--stage-two", route, "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"] + extraArguments
         app.launch()
         activeApp = app
         XCTAssertTrue(app.buttons["main-tab-settings"].waitForExistence(timeout: 20))
         return app
+    }
+    func testControlGEODistanceSharesTheSourceRowBelowTheName() {
+        let app = launch("owner-objects",extraArguments:["--ui-geo-card"])
+        app.buttons["main-tab-control"].tap()
+        let source = app.descendants(matching:.any).matching(NSPredicate(format:"identifier BEGINSWITH %@","object-source-")).firstMatch
+        let distance = app.descendants(matching:.any).matching(NSPredicate(format:"identifier BEGINSWITH %@","object-distance-")).firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout:10)); XCTAssertTrue(distance.waitForExistence(timeout:10))
+        let title = app.staticTexts["Ворота во двор"]
+        XCTAssertTrue(title.exists)
+        XCTAssertLessThan(abs(source.frame.midY-distance.frame.midY),4)
+        XCTAssertGreaterThan(distance.frame.minX,source.frame.maxX)
+        XCTAssertGreaterThan(distance.frame.minY,title.frame.maxY-1)
+        XCTAssertTrue(distance.label.contains("м"))
+        reviewCapture("control-geo-distance",settledBy:app.buttons["main-tab-control"])
+    }
+    func testWebsiteClipboardSurvivesHistoryCleanupAndOffersKeyOnAppLaunch() throws {
+        let app = launch("empty",extraArguments:["--ui-clear-test-clipboard"])
+        app.terminate()
+        let blob = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX" + String(repeating:"A",count:43)
+        let link = "https://entrixy.com/key?lang=ru#" + blob
+        let safari = XCUIApplication(bundleIdentifier:"com.apple.mobilesafari")
+        if #available(iOS 16.4,*) { safari.open(try XCTUnwrap(URL(string:link))) }
+        else { return XCTFail("The required Safari URL test needs iOS16.4 or newer") }
+        let copy = safari.buttons["Скопировать ключ для iPhone"]
+        let websiteReady = copy.waitForExistence(timeout:30)
+        if !websiteReady { print("SAFARI_KEY_PAGE_FAILURE\n" + safari.debugDescription) }
+        XCTAssertTrue(websiteReady); copy.tap()
+        XCTAssertTrue(safari.buttons["Скопировано"].waitForExistence(timeout:10))
+        app.launchArguments = ["--stage-two","empty","--ui-clipboard-intake","-AppleLanguages","(ru)","-AppleLocale","ru_RU"]
+        app.launch(); activeApp = app
+        let allow = NSPredicate(format:"label IN %@",["Allow Paste","Разрешить вставку","Разрешить"])
+        let system = XCUIApplication(bundleIdentifier:"com.apple.springboard")
+        let permission = system.alerts.buttons.matching(allow).firstMatch
+        if permission.waitForExistence(timeout:5) { permission.tap() }
+        let appPermission = app.alerts.buttons.matching(allow).firstMatch
+        if appPermission.exists { appPermission.tap() }
+        let input = app.descendants(matching:.any).matching(identifier:"inviteInput").firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout:15),"The copied website key must open the ordinary import form automatically")
+        XCTAssertEqual(input.value as? String,link,"Keep the original fragment despite the website clearing its address bar")
+        XCTAssertTrue(app.buttons["key-import-accept"].exists)
+        reviewCapture("clipboard-key-found",settledBy:app.buttons["Отмена"])
+        app.buttons["Отмена"].tap()
+        XCTAssertFalse(input.exists)
+        safari.activate(); app.activate()
+        XCTAssertFalse(input.waitForExistence(timeout:3),"Returning with the same clipboard must not reopen an already offered key")
+        safari.terminate()
     }
     private func assertBottom(_ app: XCUIApplication, _ tabs: [String]) {
         for tab in ["control", "settings", "guests", "journal"] {
@@ -179,7 +225,16 @@ final class NavigationUITests: XCTestCase {
                 let frame = view.frame
                 return frame.width >= window.width*0.75 && frame.height >= window.height*0.30
             } ?? app)
-            let viewport = container.frame.insetBy(dx:0,dy:8)
+            var viewport = container.frame.insetBy(dx:0,dy:8)
+            if scopedAutomation {
+                // A safeAreaInset changes the content inset, not the AX
+                // ScrollView frame. Exclude the ACTUAL fixed header rectangle.
+                let headers = app.otherElements.matching(identifier:"task-sheet-title-header").allElementsBoundByAccessibilityElement
+                if let header = headers.last(where:{ $0.exists && $0.frame.intersects(window) }) {
+                    let top = max(viewport.minY,header.frame.maxY+8)
+                    viewport = CGRect(x:viewport.minX,y:top,width:viewport.width,height:max(0,viewport.maxY-top))
+                }
+            }
             let frame = element.exists ? element.frame : .null
             if !frame.isNull,frame.minY >= viewport.minY,frame.maxY <= viewport.maxY { return }
             let down = !frame.isNull && frame.minY < viewport.minY
@@ -438,7 +493,14 @@ final class NavigationUITests: XCTestCase {
             XCTAssertTrue(close.isHittable); close.tap()
             let dismissed=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in !generation.exists },object:nil)
             XCTAssertEqual(XCTWaiter.wait(for:[dismissed],timeout:10),.completed)
-            field.tap()
+            // The generation button disappears before its remote keyboard is
+            // replaced. The real ordinary keyboard must accept input first.
+            let ordinaryKeyboard=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in
+                let key=app.keyboards.keys["a"]
+                return key.exists && key.isHittable
+            },object:nil)
+            XCTAssertEqual(XCTWaiter.wait(for:[ordinaryKeyboard],timeout:10),.completed)
+            XCTAssertTrue(waitForStable(field,in:app))
         }
         if generation.waitForExistence(timeout:5) { declineGeneration() }
         field.typeText("x")

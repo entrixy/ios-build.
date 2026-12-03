@@ -88,8 +88,8 @@ final class ActionFlowTests: XCTestCase {
         XCTAssertNil(relaunched.actionPrompt); XCTAssertTrue(relaunched.journal.isEmpty)
         relaunched.suspend()
     }
-    @MainActor private func backgroundRoute() throws -> (AutomationTemplate,[String:Any],AutomationReadiness) {
-        var template = AutomationTemplate(); template.geoEnabled = true; template.geoMode = "route"; template.geoLat = 0; template.geoLon = 0
+    @MainActor private func backgroundRoute(template received:AutomationTemplate? = nil) throws -> (AutomationTemplate,[String:Any],AutomationReadiness) {
+        var template = received ?? AutomationTemplate(); template.geoEnabled = true; template.geoMode = "route"; template.geoLat = 0; template.geoLon = 0
         template.corridors = [[AutomationGeoPoint(lat:160/111320,lon:0),AutomationGeoPoint(lat:0,lon:0)]]
         let now = Date(); var runtime = AutomationRuntime(sessionStarted:now.timeIntervalSince1970-60)
         var proof:AutomationReadiness?
@@ -106,7 +106,9 @@ final class ActionFlowTests: XCTestCase {
         defer { app.suspend() }
         app.enterBackground()
         let entry = CatalogObject.received(app.guests[0],object)
-        let (_,_,proof) = try backgroundRoute()
+        let currentTemplate = try app.automationContext(.object(entry.target)).template
+        let (_,_,proof) = try backgroundRoute(template:currentTemplate)
+        XCTAssertEqual(proof.template,currentTemplate,"Use the received three-way template, including inherited bounds")
         let scope = try XCTUnwrap(app.beginBackgroundAutomatic(entry,readiness:proof,duration:20))
         XCTAssertTrue(foregroundController.closed,"A received key must not keep an idle background connection")
         let controller = RecordingController()

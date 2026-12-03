@@ -223,11 +223,11 @@ struct BackupFlowHost: View {
         ZStack {
             Color.clear.frame(width:0,height:0).allowsHitTesting(false).accessibilityHidden(true)
             if flow.working {
-                AppDialogSurface { VStack(alignment:.leading,spacing:18) { Text(ProductText.string(flow.progress)).font(.title3.bold()); ProgressView().frame(maxWidth:.infinity) } }
+                AppDialogSurface { VStack(alignment:.leading,spacing:18) { Text(ProductText.string(flow.progress)).font(.subheadline.weight(.semibold)); ProgressView().frame(maxWidth:.infinity) } }
             } else if let prompt = flow.prompt {
                 AppDialogSurface {
                     VStack(alignment:.leading,spacing:16) {
-                        Text(ProductText.string(promptTitle(prompt))).font(.title3.bold())
+                        Text(ProductText.string(promptTitle(prompt))).font(.subheadline.weight(.semibold))
                         switch prompt {
                         case .export: exportFields
                         case .password: importFields
@@ -435,7 +435,7 @@ struct BackupSettingsSection: View {
                 if backupAt == 0 || stale { Text(ProductText.string(backupAt == 0 ? "backup_never" : "backup_stale")).font(.footnote).foregroundStyle(Brand.secondaryInk) }
                 Text(ProductText.string("backup_foreign_note")).font(.footnote).foregroundStyle(Brand.secondaryInk)
                 if manager.hasPendingRestore {
-                    Text(ProductText.string("ios_backup_remaining",manager.remainingOwners,manager.remainingGuests)).font(.subheadline)
+                    Text(ProductText.string("ios_backup_remaining",manager.remainingOwners,manager.remainingGuests)).font(AppTypography.body)
                 }
             } header: { Text(ProductText.string("backup_section")) }
             Section {

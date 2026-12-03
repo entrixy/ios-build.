@@ -69,9 +69,9 @@ struct AppCodeDialog: View {
     var body: some View {
         AppDialogSurface {
             VStack(alignment:.leading,spacing:16) {
-                Text(ProductText.string(settingUp ? "code_title" : "code_current")).font(.title3.bold())
+                Text(ProductText.string(settingUp ? "code_title" : "code_current")).font(.subheadline.weight(.semibold))
                 if settingUp {
-                    Text(ProductText.string("code_setup_hint")).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                    Text(ProductText.string("code_setup_hint")).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                     field(ProductText.string("code_field"),text:$replacement)
                     field(ProductText.string("code_field_repeat"),text:$repeated)
                 } else { field(ProductText.string("code_current"),text:$current) }

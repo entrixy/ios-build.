@@ -66,10 +66,10 @@ private struct GuestCatalogControlCard: View {
         }) {
             HStack(spacing: 16) {
                 CatalogStatusAvatar(entry: entry, control: model.ownerControl)
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(model.objectLabel(entry)).font(AppTypography.heading).foregroundStyle(.primary)
-                    ObjectSourceLabel(entry: entry)
-                    if guest.paused { Text(ProductText.string("ios_access_paused")).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
+                    ObjectControlMetadata(automation:model.automation,entry:entry)
+                    if guest.paused { Text(ProductText.string("ios_access_paused")).font(AppTypography.detail).foregroundStyle(Brand.secondaryInk) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -85,7 +85,7 @@ struct ConnectionLabel: View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 6, height: 6)
             Text(model.connection(for: guestID) == .unavailable ? ProductText.string("ios_key_unavailable") : (paused ? ProductText.string("ios_access_paused") : model.connection(for: guestID).title))
-        }.font(.subheadline).foregroundStyle(Brand.secondaryInk)
+        }.font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
     }
     private var color: Color {
         if model.connection(for: guestID) == .unavailable || paused { return AppPalette.statusOffline }
@@ -225,7 +225,6 @@ struct SettingsScreen: View {
 
 struct JournalScreen: View {
     @EnvironmentObject private var model: AppModel
-    @State private var copied = false
     private var text: String {
         model.journal.reversed().map { entry in
             let date = ProductText.date(entry.date,dateStyle:.numeric,timeStyle:.standard)
@@ -236,7 +235,7 @@ struct JournalScreen: View {
         VStack(spacing: 0) {
             EqualActionRow {
                 ShareLink(item: text) { JournalToolbarItem(symbol: "square.and.arrow.up", title: ProductText.string("btn_share")) }
-                Button { UIPasteboard.general.string = text; copied = true } label: {
+                ClipboardCopyButton(text) {
                     JournalToolbarItem(symbol: "doc.on.doc", title: ProductText.string("btn_copy"))
                 }
                 Button(role: .destructive) { model.clearJournal() } label: { JournalToolbarItem(symbol: "trash", title: ProductText.string("journal_clear")) }
@@ -245,7 +244,7 @@ struct JournalScreen: View {
             .padding(.horizontal, DesignMetrics.pageInset).padding(.top, 12).padding(.bottom, 16)
             if model.journal.isEmpty {
                 Text(ProductText.string("journal_empty"))
-                    .font(.body).foregroundStyle(Brand.secondaryInk)
+                    .font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                     .multilineTextAlignment(.center).padding(.horizontal, 32).padding(.top, 48)
                 Spacer()
             } else {
@@ -253,18 +252,18 @@ struct JournalScreen: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 16) {
                             Text(entry.date, format: .dateTime.hour().minute().second())
-                                .font(.subheadline.monospacedDigit()).foregroundStyle(Brand.ink)
+                                .font(AppTypography.body.monospacedDigit()).foregroundStyle(Brand.ink)
                                 .frame(width: 70, alignment: .trailing)
-                            Text(entry.who).font(.subheadline).foregroundStyle(Brand.secondaryInk)
+                            Text(entry.who).font(AppTypography.body).foregroundStyle(Brand.secondaryInk)
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 16) {
                             Text(entry.date, format: .dateTime.day().month(.twoDigits))
                                 .font(.caption).foregroundStyle(Brand.secondaryInk)
                                 .frame(width: 70, alignment: .trailing)
-                            Text(model.journalLabel(entry)).font(.body.weight(.medium)).foregroundStyle(Brand.ink)
+                            Text(model.journalLabel(entry)).font(AppTypography.body.weight(.medium)).foregroundStyle(Brand.ink)
                         }
                         if !entry.result.isEmpty {
-                            Text(ProductText.systemMessage(entry.result)).font(.subheadline)
+                            Text(ProductText.systemMessage(entry.result)).font(AppTypography.body)
                                 .foregroundStyle(entry.level == "danger" ? Color(uiColor: .systemRed) : Brand.secondaryInk)
                                 .padding(.leading, 86)
                         }
@@ -275,24 +274,11 @@ struct JournalScreen: View {
             }
         }
         .background(Color(uiColor: .systemGroupedBackground)).navigationTitle(ProductText.string("tab_journal"))
-        .overlay(alignment: .bottom) {
-            if copied {
-                Text(ProductText.string("ios_journal_copied")).font(.subheadline)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(.regularMaterial, in: Capsule()).padding(.bottom, 16)
-                    .allowsHitTesting(false).accessibilityAddTraits(.updatesFrequently)
-            }
-        }
         .task {
             #if DEBUG && targetEnvironment(simulator)
             guard ActionCaptureScenario.current == nil && StageTwoCapture.current == nil else { return }
             #endif
             await model.passManager.reload()
-        }
-        .task(id: copied) {
-            guard copied else { return }
-            do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
-            copied = false
         }
     }
 }
@@ -316,7 +302,7 @@ struct KeyValueRow: View {
             Text(title).foregroundStyle(Brand.secondaryInk)
             Spacer(minLength: 8)
             Text(value).fontWeight(.medium).foregroundStyle(Brand.ink).multilineTextAlignment(.trailing)
-        }.font(.body).padding(.vertical, 4)
+        }.font(AppTypography.body).padding(.vertical, 4)
     }
 }
 

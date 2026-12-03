@@ -20,16 +20,16 @@ struct KeyImportScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     Text(ProductText.string("ios_import_intro"))
-                        .font(.body).foregroundStyle(Brand.secondaryInk).fixedSize(horizontal: false, vertical: true)
+                        .font(AppTypography.body).foregroundStyle(Brand.secondaryInk).fixedSize(horizontal: false, vertical: true)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(ProductText.string("ios_import_key_label")).font(.subheadline.weight(.semibold)).foregroundStyle(Brand.ink)
+                        Text(ProductText.string("ios_import_key_label")).font(AppTypography.heading).foregroundStyle(Brand.ink)
                         TextField(ProductText.string("ios_import_placeholder"), text: $input, axis: .vertical)
                             .lineLimit(3...4).padding(16).foregroundStyle(Brand.ink)
                             .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(uiColor: .separator).opacity(0.5), lineWidth: 1))
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                             .privacySensitive().accessibilityIdentifier("inviteInput")
-                        if let invite { Text(ProductText.string("ios_import_server_fmt",invite.server)).font(.subheadline).foregroundStyle(Brand.secondaryInk) }
+                        if let invite { Text(ProductText.string("ios_import_server_fmt",invite.server)).font(AppTypography.body).foregroundStyle(Brand.secondaryInk) }
                     }
                     if delegation == nil {
                     VStack(spacing: 0) {
@@ -48,7 +48,7 @@ struct KeyImportScreen: View {
                     }
                     .buttonStyle(.plain).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
                     }
-                    if let importError { Text(ProductText.systemMessage(importError)).font(.subheadline).foregroundStyle(Color(uiColor: .systemRed)) }
+                    if let importError { Text(ProductText.systemMessage(importError)).font(AppTypography.body).foregroundStyle(Color(uiColor: .systemRed)) }
                     if delegation != nil { DelegationImportSection(manager: delegationManager ?? model.delegationInbox, input: input) }
                     else {
                     Button {
@@ -65,7 +65,7 @@ struct KeyImportScreen: View {
                     } label: {
                         ActionButtonLabel(title: ProductText.string("add_key_title"), busy: model.busy)
                     }
-                    .buttonStyle(PrimaryActionStyle())
+                    .buttonStyle(PrimaryActionStyle()).accessibilityIdentifier("key-import-accept")
                     .disabled(invite == nil || model.busy || readingPhoto || !model.canManageGuestAccess)
                     }
                 }.padding(DesignMetrics.pageInset)
@@ -105,7 +105,7 @@ private struct ImportMethodRow: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: symbol).font(.system(size: 20)).frame(width: 24).accessibilityHidden(true)
-            Text(title).font(.body)
+            Text(title).font(AppTypography.body)
             Spacer(minLength: 4)
             Image(systemName: "chevron.right").font(.caption.weight(.medium)).foregroundStyle(Brand.secondaryInk).accessibilityHidden(true)
         }

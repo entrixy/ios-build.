@@ -22,7 +22,7 @@ struct ServerSettingsSection: View {
                                 Image(systemName:model.selectedOwnerServer == host ? "largecircle.fill.circle" : "circle")
                                     .foregroundStyle(model.selectedOwnerServer == host ? AppPalette.selected : Brand.secondaryInk)
                                 VStack(alignment:.leading,spacing:4) {
-                                    Text(host).font(.body.weight(.semibold))
+                                    Text(host).font(AppTypography.heading)
                                     if let mail = model.owners.first(where:{ $0.server == host })?.serverSettings?.accountEmail { Text(mail).font(.caption).foregroundStyle(Brand.secondaryInk) }
                                 }.frame(maxWidth:.infinity,alignment:.leading)
                             }.frame(minHeight:48).contentShape(Rectangle())
@@ -89,7 +89,7 @@ struct ServerSettingsDialog: View {
     private var configuration: some View {
         AppDialogSurface {
             VStack(alignment:.leading,spacing:16) {
-                Text(ProductText.string(editingHost == nil ? "server_add" : "server_edit")).font(.title3.bold())
+                Text(ProductText.string(editingHost == nil ? "server_add" : "server_edit")).font(.subheadline.weight(.semibold))
                 Text(ProductText.string("server_add_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
                 AppField(ProductText.string("server_host_label")) {
                     TextField(ProductText.string("server_host_label"),text:$server).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().disabled(editingHost != nil).accessibilityIdentifier("server-host").serverField()
@@ -97,7 +97,7 @@ struct ServerSettingsDialog: View {
                 AppField(ProductText.string("server_code_label")) {
                     SecureField(ProductText.string("server_code_label"),text:$accessCode).textInputAutocapitalization(.never).autocorrectionDisabled().serverField()
                 }
-                Text(ProductText.string("account_section")).font(.headline)
+                Text(ProductText.string("account_section")).font(AppTypography.heading)
                 Text(ProductText.string("account_hint")).font(.footnote).foregroundStyle(Brand.secondaryInk)
                 if let linked = owner?.serverSettings?.accountEmail {
                     Text(ProductText.string("account_linked",linked))

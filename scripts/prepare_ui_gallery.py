@@ -11,6 +11,8 @@ import re
 import struct
 
 SCREENS = {
+    'control-geo-distance': ('Расстояние рядом с источником объекта', 'Объекты'),
+    'clipboard-key-found': ('Ключ с сайта найден при запуске приложения', 'Ключи'),
     'server-deletion-confirmation': ('Подтверждение удаления данных на сервере', 'Система'),
     'server-deletion-pending': ('Заявка на удаление: ожидает обработки', 'Система'),
     'header-menu': ('Меню Entrixy', 'Система'),

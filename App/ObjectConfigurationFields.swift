@@ -16,7 +16,7 @@ struct WebhookConfigurationFields: View {
         AppField(ProductText.string("add_object_webhook_secret")) {
             HStack {
                 TextField("", text: $secret).textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("webhook-signing-secret")
-                ClipboardCopyButton(secret) { Image(systemName: "doc.on.doc") }
+                ClipboardCopyButton(secret,compact:true) { Image(systemName: "doc.on.doc") }
                     .buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("btn_copy")).accessibilityIdentifier("webhook-copy-secret").disabled(secret.isEmpty)
             }
             Text(ProductText.string("add_object_webhook_secret_hint")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)
@@ -41,7 +41,7 @@ struct WebhookServerModeConfirmation: View {
     var body: some View {
         AppDialogSurface {
             VStack(alignment: .leading, spacing: 18) {
-                Text(ProductText.string("webhook_server_mode_title")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(ProductText.string("webhook_server_mode_title")).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Text(ProductText.string("webhook_server_mode_warning"))
 
             }

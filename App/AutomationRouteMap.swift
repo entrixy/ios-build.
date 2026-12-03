@@ -43,7 +43,7 @@ struct AutomationRouteMap: View {
                         .accessibilityIdentifier("route-map-save")
                 }
             }.padding(.horizontal,DesignMetrics.pageInset).padding(.bottom,12)
-            Text(hint).font(.subheadline).frame(maxWidth:.infinity,alignment:.leading)
+            Text(hint).font(AppTypography.body).frame(maxWidth:.infinity,alignment:.leading)
                 .padding(.horizontal,DesignMetrics.pageInset).padding(.bottom,12)
         }
     }
@@ -74,7 +74,7 @@ struct AutomationRouteMap: View {
             .overlay(alignment:.bottom) {
                 if expanded {
                     VStack(alignment:.leading,spacing:10) {
-                        Text(hint).font(.subheadline)
+                        Text(hint).font(AppTypography.body)
                         routeCount
                         if !readOnly { drawingAction }
                     }.padding(14).background(.regularMaterial,in:RoundedRectangle(cornerRadius:16))

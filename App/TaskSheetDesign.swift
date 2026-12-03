@@ -17,7 +17,7 @@ struct TaskSheetHeader<Trailing:View>: View {
     @ViewBuilder var trailing: () -> Trailing
     var body: some View {
         HStack(spacing:12) {
-            Text(title).font(.headline.weight(.semibold))
+            Text(title).font(.subheadline.weight(.semibold))
                 .fixedSize(horizontal:false,vertical:true)
                 .frame(maxWidth:.infinity,alignment:.leading)
                 .accessibilityAddTraits(.isHeader).accessibilityIdentifier(identifier)
@@ -27,6 +27,8 @@ struct TaskSheetHeader<Trailing:View>: View {
             .padding(.horizontal,DesignMetrics.pageInset)
             .padding(.vertical,DesignMetrics.sheetHeaderPadding)
             .background(Color(uiColor:.systemGroupedBackground))
+            .accessibilityElement(children:.contain)
+            .accessibilityIdentifier(identifier + "-header")
     }
 }
 

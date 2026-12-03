@@ -165,7 +165,7 @@ private struct AutomationGeoFields: View {
                 }
                 Spacer()
                 if let lat = geometry.geoLat, let lon = geometry.geoLon {
-                    ClipboardCopyButton(String(format: "%.6f, %.6f", lat, lon)) { Image(systemName: "doc.on.doc") }
+                    ClipboardCopyButton(String(format: "%.6f, %.6f", lat, lon),compact:true) { Image(systemName: "doc.on.doc") }
                         .buttonStyle(SquareIconActionStyle()).accessibilityLabel(ProductText.string("btn_copy"))
                     if !readOnly {
                         Button(role: .destructive) { change { $0.geoLat = nil; $0.geoLon = nil } } label: { Image(systemName: "trash") }
@@ -342,7 +342,7 @@ private struct AutomationCodeSetup: View {
     var body: some View {
         AppDialogSurface {
             VStack(alignment:.leading,spacing:16) {
-                Text(ProductText.string("code_title")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(ProductText.string("code_title")).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 Text(ProductText.string("code_setup_hint")).font(AppTypography.detail).foregroundStyle(Brand.secondaryInk)
                 field(ProductText.string("code_field"),value:$code)
                 field(ProductText.string("code_field_repeat"),value:$repeated)
