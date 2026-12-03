@@ -7,5 +7,5 @@ if(isset($_SERVER['HTTP_ORIGIN'])&&!in_array($_SERVER['HTTP_ORIGIN'],['https://a
 $raw=file_get_contents('php://input',false,null,0,4097);
 if(strlen($raw)>4096||!is_array($in=json_decode($raw,true)))ios_push_reply(400,['ok'=>false,'error'=>'json']);
 try{require_once dirname(__DIR__).'/_config.php';require_once dirname(__DIR__).'/lib/db.php';require_once dirname(__DIR__).'/lib/ios_push.php';
- [$status,$body]=ios_push_request(db(),$_COOKIE,(string)($GLOBALS['simsor']??''),$in);ios_push_reply($status,$body);
+ [$status,$body]=ios_push_request(db(),$_COOKIE,(string)($GLOBALS['simsor']??''),$in,ios_geo_session_snapshot($_COOKIE));ios_push_reply($status,$body);
 }catch(Throwable $e){error_log('ios_push: request failed ('.get_class($e).')');ios_push_reply(503,['ok'=>false,'error'=>'unavailable']);}

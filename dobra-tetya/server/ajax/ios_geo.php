@@ -20,7 +20,7 @@ try {
     require_once dirname(__DIR__).'/_config.php';
     require_once dirname(__DIR__).'/lib/db.php';
     require_once dirname(__DIR__).'/lib/ios_geo.php';
-    [$status, $body] = ios_geo_request(db(), $_COOKIE, (string)($GLOBALS['simsor'] ?? ''), $input, time());
+    [$status, $body] = ios_geo_request(db(), $_COOKIE, (string)($GLOBALS['simsor'] ?? ''), $input, time(), ios_geo_session_snapshot($_COOKIE));
     ios_geo_reply($status, $body);
 } catch (Throwable $e) {
     error_log('ios_geo: request failed ('.get_class($e).')');

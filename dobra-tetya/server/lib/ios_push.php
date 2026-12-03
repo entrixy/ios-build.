@@ -1,8 +1,9 @@
 <?php
 require_once __DIR__.'/ios_geo.php';
 
-function ios_push_request(PDO $db, array $cookies, string $secret, array $input): array
+function ios_push_request(PDO $db, array $cookies, string $secret, array $input, array $session = []): array
 {
+    if(!empty($session['impersonate_real_uid']))return [401,['ok'=>false,'error'=>'auth']];
     $action=$input['action']??''; $token=$input['token']??''; $receipt=$input['revocation_secret']??'';
     if (!in_array($action,['prepare','bind','revoke'],true) || !is_string($token) || strlen($token)<20 || strlen($token)>512
         || !preg_match('/^[A-Za-z0-9_:.-]+$/D',$token) || !is_string($receipt) || !preg_match('/^[a-f0-9]{64}$/D',$receipt))
@@ -22,6 +23,7 @@ function ios_push_request(PDO $db, array $cookies, string $secret, array $input)
         }
         $uid=filter_var($cookies['sfuser']??null,FILTER_VALIDATE_INT);
         $u=$uid?$q('SELECT id,login,pass,level,role_chosen FROM `user` WHERE id=?'.$lock,[$uid])->fetch(PDO::FETCH_ASSOC):null;
+        if($u)$u=ios_geo_view_user($u,$session);
         if(!ios_geo_cookie_user($u?:null,$cookies,$secret)){$db->rollBack();return [401,['ok'=>false,'error'=>'auth']];}
         $n=$q('SELECT moderation_status FROM nanny_application WHERE user_id=? ORDER BY id DESC LIMIT 1'.$lock,[$uid])->fetch(PDO::FETCH_ASSOC);
         if(!$n || !in_array($n['moderation_status'],['active','approved','docs_submitted'],true)){$db->rollBack();return [403,['ok'=>false,'error'=>'nanny']];}

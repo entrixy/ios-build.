@@ -28,6 +28,12 @@ jobs:
           git -C "$RUNNER_TEMP/flutter" checkout --detach refs/tags/3.47.9
           test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = c197ca5199e9ee5661e865596c9c07294dfab51c
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          sdk_ready=0
+          for sdk_attempt in 1 2 3; do
+            if "$RUNNER_TEMP/flutter/bin/flutter" --version; then sdk_ready=1; break; fi
+            sleep 3
+          done
+          test "$sdk_ready" = 1
       - name: Validate and build device IPA for local signing
         shell: bash
         run: |

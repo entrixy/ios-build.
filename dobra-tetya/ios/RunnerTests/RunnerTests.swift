@@ -202,6 +202,7 @@ extension RunnerTests {
     let parent = OriginPolicy.fallback.host!
     XCTAssertEqual(GeoSession.authCookies([cookie(host),cookie("." + parent)], for: OriginPolicy.primary).count, 1)
     XCTAssertEqual(GeoSession.authCookies([cookie(host,"ttimp")], for: OriginPolicy.primary).first?.name, "ttimp")
+    XCTAssertEqual(GeoSession.authCookies([cookie(host,"PHPSESSID")], for: OriginPolicy.primary).first?.name, "PHPSESSID")
     XCTAssertTrue(GeoSession.authCookies([cookie("evil.invalid"),cookie(host,"other"),cookie(host,"sfuser","/app"),cookie(host,expired:true)], for: OriginPolicy.primary).isEmpty)
     XCTAssertTrue(GeoSession.authCookies([cookie(host)], for: URL(string:"http://\(host)")!).isEmpty)
     XCTAssertTrue(GeoSession.authCookies([cookie(host)], for: OriginPolicy.fallback).isEmpty)

@@ -36,9 +36,19 @@ $db->exec('CREATE TABLE user (id INTEGER PRIMARY KEY,login TEXT,pass TEXT,level 
  INSERT INTO "order" VALUES (3,"active");
  INSERT INTO order_trip VALUES (10,3,2,"scheduled");');
 $cookies = ['sfuser'=>'1','sfpass'=>'hash','sfsalt'=>hash('sha256','test-secretfixture')];
-$call = function($input=['action'=>'status'], $override=[]) use ($db,$cookies,$now) {
-    return ios_geo_request($db,array_replace($cookies,$override),'test-secret',$input,$now);
+$call = function($input=['action'=>'status'], $override=[], $session=[]) use ($db,$cookies,$now) {
+    return ios_geo_request($db,array_replace($cookies,$override),'test-secret',$input,$now,$session);
 };
+$db->exec('UPDATE user SET level="admin",role_chosen="parent";UPDATE order_trip SET status="nanny_on_way"');
+check($call(['action'=>'status'],[],['admin_view_as'=>'nanny'])[1]['allowed']===true,'phone nanny session independent of desktop parent');
+check($call(['action'=>'status'],[],['admin_view_as'=>'parent'])[1]['allowed']===false,'desktop parent session stays untracked');
+$db->exec('UPDATE user SET role_chosen="admin"');
+check($call(['action'=>'status'],[],['admin_view_as'=>'nanny'])[1]['allowed']===true,'other device default change cannot stop phone');
+check($call(['action'=>'status','role'=>'nanny'])[1]['allowed']===false,'posted role is not authority');
+check($call(['action'=>'status'],[],['admin_view_as'=>'nanny','impersonate_real_uid'=>9])[0]===401,'session mask denied');
+$db->exec('UPDATE user SET level="normal",role_chosen="parent"');
+check($call(['action'=>'status'],[],['admin_view_as'=>'nanny'])[1]['allowed']===false,'normal user cannot borrow administrative view');
+$db->exec('UPDATE user SET role_chosen="nanny";UPDATE order_trip SET status="scheduled"');
 $count = function() use ($db) {return (int)$db->query('SELECT COUNT(*) FROM trip_geo_log')->fetchColumn();};
 check($call()[1]['allowed']===false,'scheduled not tracking');
 check($call($point)[0]===403 && $count()===0,'scheduled fix not stored');

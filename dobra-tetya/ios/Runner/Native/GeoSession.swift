@@ -65,7 +65,7 @@ final class GeoSession {
 
     static func authCookies(_ values: [HTTPCookie], for url: URL, now: Date = Date()) -> [HTTPCookie] {
         guard OriginPolicy.trusted(url), let host = url.host?.lowercased() else { return [] }
-        let names: Set<String> = ["sfuser", "sfpass", "sfsalt", "sfuser_direct", "ttimp"]
+        let names: Set<String> = ["sfuser", "sfpass", "sfsalt", "sfuser_direct", "ttimp", "PHPSESSID"]
         let eligible = values.filter { cookie in
             let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
             return names.contains(cookie.name) && (host == domain || host.hasSuffix("." + domain))

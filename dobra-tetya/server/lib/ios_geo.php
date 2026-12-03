@@ -47,9 +47,35 @@ function ios_geo_cookie_user(?array $user, array $cookies, string $secret, bool 
         && hash_equals(hash('sha256', $secret.$user['login']), (string)($cookies['sfsalt'] ?? ''));
 }
 
-/** Entire authorization + write is one short transaction on the master. */
-function ios_geo_request(PDO $db, array $cookies, string $secret, array $input, int $now): array
+/** Read the same short-lived PHP session as this device's WebView. Never a posted role. */
+function ios_geo_session_snapshot(array $cookies): array
 {
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        $snapshot = $_SESSION; session_write_close(); return $snapshot;
+    }
+    $name = session_name();
+    $sid = $cookies[$name] ?? '';
+    if (!is_string($sid) || !preg_match('/^[a-zA-Z0-9,-]{16,128}$/D', $sid)) return [];
+    if (!session_start()) return [];
+    $snapshot = $_SESSION;
+    session_write_close(); // Release lock immediately; also refresh the session timestamp.
+    return $snapshot;
+}
+
+function ios_geo_view_user(array $user, array $session): array
+{
+    $role = $session['admin_view_as'] ?? null;
+    if (in_array($user['level'] ?? '', ['admin','god','editor'], true)
+        && is_string($role) && in_array($role, ['admin','parent','nanny','partner','accountant'], true)) {
+        $user['role_chosen'] = $role;
+    }
+    return $user;
+}
+
+/** Entire authorization + write is one short transaction on the master. */
+function ios_geo_request(PDO $db, array $cookies, string $secret, array $input, int $now, array $session = []): array
+{
+    if (!empty($session['impersonate_real_uid'])) return [401, ['ok'=>false,'error'=>'auth']];
     $action = $input['action'] ?? 'status';
     if (!in_array($action, ['status','point'], true)) return [400, ['ok'=>false,'error'=>'action']];
     if ($action === 'point' && !ios_geo_point_valid($input, $now)) return [400, ['ok'=>false,'error'=>'point']];
@@ -66,6 +92,7 @@ function ios_geo_request(PDO $db, array $cookies, string $secret, array $input, 
         if (!ios_geo_cookie_user($user ?: null, $cookies, $secret, false)) {
             $db->rollBack(); return [401, ['ok'=>false,'error'=>'auth']];
         }
+        $user = ios_geo_view_user($user, $session);
         if (($user['role_chosen'] ?? '') !== 'nanny') {
             $db->rollBack();
             return $action === 'status'
