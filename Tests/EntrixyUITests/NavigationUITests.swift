@@ -416,6 +416,14 @@ final class NavigationUITests: XCTestCase {
         reviewCapture("guest-companies")
         assertBottom(app,["control","settings","guests","journal"])
     }
+    private func waitForPasswordInput(_ field:XCUIElement, count:Int) -> Bool {
+        // typeText can return before secure input has finished reaching the
+        // accessibility snapshot. Observe the single fill; never replay it.
+        let complete=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in
+            (field.value as? String)?.count == count
+        },object:nil)
+        return XCTWaiter.wait(for:[complete],timeout:10) == .completed
+    }
     // Choose the real native own-password path before entering the fixture.
     // The generation offer can appear on focus or after the first character.
     private func enterOwnBackupPassword(_ secret:String, field:XCUIElement, in app:XCUIApplication) {
@@ -434,6 +442,7 @@ final class NavigationUITests: XCTestCase {
         if generation.waitForExistence(timeout:5) { declineGeneration() }
         field.typeText(XCUIKeyboardKey.delete.rawValue)
         field.typeText(secret)
+        XCTAssertTrue(waitForPasswordInput(field,count:secret.count))
         XCTAssertEqual((field.value as? String)?.count,secret.count)
     }
     func testSoundSettingsAndBackupPasswordFormUseRealControlsWithoutExporting() {
@@ -461,6 +470,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertFalse(save.isEnabled)
         XCTAssertTrue(waitForStable(repeated,in:app));repeated.tap()
         repeated.typeText(enteredPassword)
+        XCTAssertTrue(waitForPasswordInput(repeated,count:enteredPassword.count))
         XCTAssertEqual((repeated.value as? String)?.count,enteredPassword.count)
         repeated.typeText("\n")
         XCTAssertTrue(waitForStable(cancel,in:app))
@@ -485,6 +495,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertEqual((password.value as? String)?.count,secret.count,"Dismissing the keyboard must preserve the passphrase")
         let repeated = app.secureTextFields["Повторите пароль"]
         XCTAssertTrue(waitForStable(repeated,in:app)); repeated.tap(); repeated.typeText(secret)
+        XCTAssertTrue(waitForPasswordInput(repeated,count:secret.count))
         XCTAssertEqual((repeated.value as? String)?.count,secret.count)
         repeated.typeText("\n")
         XCTAssertEqual((repeated.value as? String)?.count,secret.count)
