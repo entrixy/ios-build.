@@ -1,3 +1,28 @@
+## Проверенный установочный пакет 0.1.1, сборка 3 — 03.12.2026
+
+[Скачать ZIP с IPA и инструкцией для Windows](https://entrixy.com/uploads/ios-builds/Entrixy-iPhone11-Windows11-0.1.1-3-312d2d7.zip).
+[Скачать IPA отдельно](https://entrixy.com/uploads/ios-builds/Entrixy-iPhone11-0.1.1-3-312d2d7.ipa).
+
+Полный [Apple-прогон 47040842424](https://github.com/entrixy/ios-build./actions/runs/47040842424) завершился успешно:
+357 тестов ядра, 268 hosted-тестов приложения и 41 UI-тест — без ошибок;
+дополнительно прошли 12 hosted-проверок и 4 UI-прохода резервных копий.
+Обычная Store Release-сборка, privacy/fixture isolation и настоящий arm64
+архив для физического iPhone прошли. Скачанный IPA проверен отдельно:
+платформа iPhoneOS, версия 0.1.1 (3), исходник и хеш, ресурсы семи языков,
+privacy-манифест и сохранённая геометрия оригинальной иконки.
+
+Исходник IPA: public `312d2d7516323105dd3d88b4d051c943e36853bc`, native `8528ce2`.
+SHA-256 IPA: `e40a754910c2de539ce9dc862dd637eeffe70f8c44438e065e67b1b114e643ea`.
+SHA-256 ZIP: `8b9e0fc7a3844f3a2cc8625ed44628895e4c32bf3f46a1b5469416b68c5716bb`.
+
+Для установки требуется личная подпись через Sideloadly; инструкция находится
+в ZIP и в [IPHONE11_WINDOWS_INSTALL.md](docs/IPHONE11_WINDOWS_INSTALL.md).
+Устанавливать поверх приложения, без удаления, с прежними Apple Account и
+Bundle ID. Установка на физическом телефоне ещё не проверена; это personal-пакет,
+не подписанный выпуск App Store/TestFlight. Подробные границы — в инструкции.
+
+Предыдущий кандидат сборки 2 и записи ниже сохранены как история.
+
 ## Установочный кандидат 0.1.1, сборка 2 — 30.11.2026
 
 [Скачать ZIP с IPA и инструкцией для Sideloadly](https://entrixy.com/uploads/ios-builds/Entrixy-iPhone11-Windows11-0.1.1-2-CANDIDATE-2ce52f0.zip).
