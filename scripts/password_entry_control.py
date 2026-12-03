@@ -67,7 +67,7 @@ private struct ControlForm: View {
             return current + view.subviews.flatMap { fields($0) }
         }
         let windows=UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
-        let value:[String:Any] = ["fixture":true,"kind":"password-input-traits","mode":ProcessInfo.processInfo.arguments.contains("own-passphrase") ? "own-passphrase" : "nil",
+        let value:[String:Any] = ["fixture":true,"kind":"password-input-traits","mode":ProcessInfo.processInfo.arguments.contains("own-passphrase") ? "own-passphrase" : (ProcessInfo.processInfo.arguments.contains("explicit-password") ? "explicit-password" : "nil"),
             "first_length":form.password.count,"repeated_length":form.repeated.count,"fields":windows.flatMap { fields($0) }]
         let url=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("control-result-" + launchID + ".json")
         if let data=try? JSONSerialization.data(withJSONObject:value,options:.sortedKeys) { try? data.write(to:url,options:.atomic) }
@@ -113,16 +113,30 @@ final class PasswordEntryControlTests: XCTestCase {
         // Observe the real baseline, even if this independent bundle's
         // heuristic differs; do not manufacture an expected failure.
     }
-    func testOwnPassphraseChoiceRetainsActualTypedPassphraseAcrossFieldsAndReturn() {
-        let app=launch("own-passphrase"), first=app.secureTextFields["Пароль копии"], repeated=app.secureTextFields["Повторите пароль"]
+    func testOwnPassphraseChoiceRetainsActualTypedPassphraseAcrossFieldsAndReturn() { checkPassphrase("own-passphrase") }
+    func testExistingPassphraseChoiceRetainsActualTypedPassphraseAcrossFieldsAndReturn() { checkPassphrase("explicit-password") }
+    private func checkPassphrase(_ mode:String) {
+        let app=launch(mode), first=app.secureTextFields["Пароль копии"], repeated=app.secureTextFields["Повторите пароль"]
         let secret="native-review-only"
         first.tap()
         let generation=app.buttons["GenerateStrongPasswordButton"]
         func declineGeneration() {
+            print("SYSTEM_PASSWORD_OFFER mode=\(mode)\n" + app.debugDescription)
+            let offer=XCTAttachment(screenshot:XCUIScreen.main.screenshot()); offer.name="password-offer-"+mode; offer.lifetime = .keepAlways; add(offer)
+            let options=app.buttons.matching(NSPredicate(format:"label IN %@",["Other Options","Other Options…","Другие варианты","Другие варианты…","Другие параметры"])).firstMatch
+            if options.exists && options.isHittable { options.tap() }
+            let own=app.buttons.matching(NSPredicate(format:"label IN %@",["Choose My Own Password","Use My Own Password","Выбрать свой пароль","Создать свой пароль","Использовать свой пароль"])).firstMatch
+            if own.exists && own.isHittable {
+                own.tap()
+                XCTAssertFalse(generation.exists)
+                return
+            }
+            print("SYSTEM_PASSWORD_DISMISS_FALLBACK mode=\(mode)\n" + app.debugDescription)
             let close=app.buttons.matching(NSPredicate(format:"identifier == 'xmark' AND label IN %@",["Close","Закрыть"])).firstMatch
             XCTAssertTrue(close.isHittable); close.tap()
             let dismissed=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in !generation.exists },object:nil)
             XCTAssertEqual(XCTWaiter.wait(for:[dismissed],timeout:10),.completed)
+            print("SYSTEM_PASSWORD_AFTER_DISMISS mode=\(mode)\n" + app.debugDescription)
             first.tap()
         }
         if generation.waitForExistence(timeout:5) { declineGeneration() }
@@ -142,7 +156,7 @@ final class PasswordEntryControlTests: XCTestCase {
         XCTAssertEqual((repeated.value as? String)?.count,secret.count)
         XCTAssertEqual((first.value as? String)?.count,secret.count)
         XCTAssertTrue(app.buttons["save"].isEnabled)
-        let receipt=XCTAttachment(string:"fixture=true; mode=own-passphrase; first_length=18; repeated_length=18; save_enabled=true")
+        let receipt=XCTAttachment(string:"fixture=true; mode=\(mode); first_length=18; repeated_length=18; save_enabled=true")
         receipt.name="password-input-complete"; receipt.lifetime = .keepAlways; add(receipt)
     }
 }
