@@ -1,0 +1,64 @@
+name: iPhone sideload IPA
+on:
+  push:
+    branches: [codex/dobraya-tetya-ios-50]
+defaults:
+  run:
+    working-directory: dobra-tetya
+permissions:
+  contents: read
+concurrency:
+  group: ios-sideload
+  cancel-in-progress: false
+jobs:
+  device-ipa:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install exact Flutter
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/flutter"
+          git -C "$RUNNER_TEMP/flutter" remote add origin https://github.com/flutter/flutter.git
+          git -C "$RUNNER_TEMP/flutter" fetch --depth 1 origin refs/tags/3.47.9:refs/tags/3.47.9
+          git -C "$RUNNER_TEMP/flutter" checkout --detach refs/tags/3.47.9
+          test "$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)" = c197ca5199e9ee5661e865596c9c07294dfab51c
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Validate and build device IPA for local signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter pub get --enforce-lockfile
+          flutter analyze
+          flutter test
+          python3 test/config_preparation_test.py
+          python3 test/sideload_config_test.py
+          python3 test/release_preflight_test.py
+          node test/bridge_test.cjs
+          mkdir -p .local-checks
+          swiftc ios/Runner/Native/OriginPolicy.swift native_tests/main.swift -o .local-checks/origin-tests
+          .local-checks/origin-tests
+          flutter build ios --simulator --debug
+          python3 scripts/test_simulators.py
+          python3 scripts/build_sideload_ipa.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: iphone-sideload-1.1.44-50
+          path: |
+            dobra-tetya/build/ios/sideload/*.ipa
+            dobra-tetya/build/ios/sideload/result.json
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Save native verification evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dobra-tetya-ios-50-tests
+          path: dobra-tetya/.local-checks/logs/
+          retention-days: 7
+          if-no-files-found: ignore

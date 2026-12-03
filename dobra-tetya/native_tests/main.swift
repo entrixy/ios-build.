@@ -1,0 +1,37 @@
+import Foundation
+
+var checks = 0
+func check(_ condition: @autoclosure () -> Bool, _ label: String) {
+    precondition(condition(), label); checks += 1
+}
+for url in [OriginPolicy.primary, OriginPolicy.fallback] {
+    check(OriginPolicy.trusted(url), "app origin")
+    check(OriginPolicy.bridgeAllowed(document: url, frame: url, mainFrame: true), "main frame")
+    check(!OriginPolicy.bridgeAllowed(document: url, frame: url, mainFrame: false), "no iframe bridge")
+}
+for input in [
+    "http://app.xn--80abi4blna6hcs.xn--p1ai/", "https://app.xn--80abi4blna6hcs.xn--p1ai:444/",
+    "https://app.xn--80abi4blna6hcs.xn--p1ai.evil.test/", "https://evil.test/?app.xn--80abi4blna6hcs.xn--p1ai",
+    "https://user@app.xn--80abi4blna6hcs.xn--p1ai/", "file:///tmp/page.html", "about:blank", "https://bot.tyotya.ru/"
+] { check(!OriginPolicy.trusted(URL(string: input)), "reject \(input)") }
+check(!OriginPolicy.bridgeAllowed(document: OriginPolicy.primary, frame: OriginPolicy.fallback, mainFrame: true), "no mismatched origins")
+check(!OriginPolicy.bridgeAllowed(document: nil, frame: OriginPolicy.primary, mainFrame: true), "no missing document")
+check(OriginPolicy.isLogout(URL(string: "https://example.test/app?mode=logout")!), "query logout")
+check(OriginPolicy.isLogout(URL(string: "https://example.test/app/logout")!), "path logout")
+check(!OriginPolicy.isLogout(URL(string: "https://example.test/app?mode=login")!), "not logout")
+check(!OriginPolicy.external(URL(string: "javascript:alert(1)")!), "no javascript links")
+check(!OriginPolicy.external(URL(string: "http://example.test")!), "no plaintext links")
+check(OriginPolicy.external(URL(string: "tel:+70000000000")!), "telephone")
+check(OriginPolicy.navigationExternal(URL(string:"yandexnavi://build_route_on_map?lat_to=55.75&lon_to=37.61")!),"navigation app")
+check(OriginPolicy.navigationExternal(URL(string:"https://yandex.ru/maps/?rtext=~55,37")!),"maps web")
+check(!OriginPolicy.navigationExternal(URL(string:"https://yandex.ru.evil.invalid/maps/")!),"no fake maps host")
+check(!OriginPolicy.navigationExternal(URL(string:"https://yandex.ru/news")!),"non-map links keep normal policy")
+check(OriginPolicy.navigationFallback(URL(string:"yandexnavi://build_route_on_map?lat_to=55.75&lon_to=37.61")!)?.host=="yandex.ru","navigator fallback")
+check(OriginPolicy.navigationFallback(URL(string:"yandexnavi://build_route_on_map?lat_to=nan&lon_to=37")!)==nil,"no invalid fallback coordinates")
+var reset=PushTokenResetState()
+check(!reset.beginReset(),"no unnecessary Firebase reset")
+reset.requireReset();check(reset.beginReset(),"logout begins reset")
+check(!reset.beginReset(),"no concurrent resets")
+reset.complete(success:false);check(reset.required && reset.beginReset(),"failed deletion blocks registration and retries")
+reset.complete(success:true);check(!reset.required && !reset.inFlight,"registration resumes only after deletion")
+print("OriginPolicy: \(checks) checks passed")
