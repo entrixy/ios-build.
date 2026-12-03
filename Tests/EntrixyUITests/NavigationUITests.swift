@@ -1048,35 +1048,46 @@ final class NavigationUITests: XCTestCase {
         XCTAssertGreaterThan(app.textFields["Название"].frame.minY, types.last!.frame.minY)
         reviewCapture("add-object-call")
     }
-    func testContactPickerPopulatesSingleAndChosenMultipleNumberWithoutClosingTheObjectForm() {
+    func testContactPickerPopulatesSingleAndChosenMultipleNumberWithoutClosingTheObjectForm() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--stage-two","empty","--contact-picker-regression","-AppleLanguages","(ru)","-AppleLocale","ru_RU"]
         app.launch(); activeApp = app
-        XCTAssertTrue(app.buttons["Добавить объект"].waitForExistence(timeout:20))
-        app.buttons["Добавить объект"].tap()
+        let add = app.buttons["Добавить объект"]
+        XCTAssertTrue(add.waitForExistence(timeout:20)); XCTAssertTrue(waitForStable(add,in:app))
+        add.tap()
         let contactButton = app.buttons["Добавить из контактов"]
         XCTAssertTrue(contactButton.waitForExistence(timeout:10))
         for _ in 0..<5 { if contactButton.isHittable { break }; app.swipeUp() }
-        XCTAssertTrue(contactButton.isHittable); contactButton.tap()
+        XCTAssertTrue(waitForStable(contactButton,in:app)); contactButton.tap()
         let single = app.staticTexts.matching(identifier:"Entrixy Picker Regression Single")
         XCTAssertTrue(single.firstMatch.waitForExistence(timeout:15))
         // Contacts can expose both transitioning remote view trees. Select
         // the frontmost hittable row, then verify the exact returned fields.
         let singleRow = single.allElementsBoundByAccessibilityElement.last(where: { $0.isHittable })
-        XCTAssertNotNil(singleRow); singleRow?.tap()
+        let singleTarget = try XCTUnwrap(singleRow)
+        XCTAssertTrue(waitForStable(singleTarget,in:app)); singleTarget.tap()
         let phone = app.textFields["Номер для звонка"]
-        XCTAssertTrue(phone.waitForExistence(timeout:10))
+        func waitForSelectedPhone(_ expected:String) {
+            let delivered = XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in
+                phone.exists && phone.isHittable && phone.value as? String == expected
+                    && app.textFields["Название"].value as? String == "Entrixy Picker Regression Single"
+            },object:nil)
+            XCTAssertEqual(XCTWaiter.wait(for:[delivered],timeout:15),.completed,
+                           "The real Contacts callback must populate the original form")
+        }
+        waitForSelectedPhone("+12025550123")
         XCTAssertEqual(phone.value as? String,"+12025550123")
         XCTAssertEqual(app.textFields["Название"].value as? String,"Entrixy Picker Regression Single")
         for _ in 0..<5 { if contactButton.isHittable { break }; app.swipeUp() }
-        contactButton.tap()
+        XCTAssertTrue(waitForStable(contactButton,in:app)); contactButton.tap()
         let multiple = app.staticTexts.matching(identifier:"Entrixy Picker Regression Multiple")
         XCTAssertTrue(multiple.firstMatch.waitForExistence(timeout:15))
         let multipleRow = multiple.allElementsBoundByAccessibilityElement.last(where: { $0.isHittable })
-        XCTAssertNotNil(multipleRow); multipleRow?.tap()
+        let multipleTarget = try XCTUnwrap(multipleRow)
+        XCTAssertTrue(waitForStable(multipleTarget,in:app)); multipleTarget.tap()
         let chosen = app.staticTexts.matching(NSPredicate(format:"label CONTAINS %@","0125")).firstMatch
-        XCTAssertTrue(chosen.waitForExistence(timeout:10)); chosen.tap()
-        XCTAssertTrue(phone.waitForExistence(timeout:10))
+        XCTAssertTrue(chosen.waitForExistence(timeout:10)); XCTAssertTrue(waitForStable(chosen,in:app)); chosen.tap()
+        waitForSelectedPhone("+12025550125")
         XCTAssertEqual(phone.value as? String,"+12025550125")
         // Selecting a different phone must preserve an already entered name.
         XCTAssertEqual(app.textFields["Название"].value as? String,"Entrixy Picker Regression Single")
