@@ -1,4 +1,5 @@
 import XCTest
+import CryptoKit
 import EntrixyCore
 @testable import Entrixy
 
@@ -9,8 +10,9 @@ private final class LiveRegistrationStorage: StateStorage {
     func save(_ state: SavedState) throws { self.state = state }
 }
 
-/// Real HTTPS and production routing, no calls, notifications or controller
-/// commands. The only object is a disposable encrypted test phone entry.
+/// Real HTTPS and production routing. All identities and objects are disposable.
+/// The virtual-controller audit exchanges signed messages with a test-only peer;
+/// it never reaches physical hardware, phone calls or notifications.
 @MainActor final class LiveOwnerRegistrationTests: XCTestCase {
     private func eventually(_ condition: () -> Bool) async -> Bool {
         let deadline = Date().addingTimeInterval(12)
@@ -120,6 +122,75 @@ private final class LiveRegistrationStorage: StateStorage {
             throw original
         }
     }
+    private func verifyVirtualControllerRoundTrip(_ model:AppModel,server host:String) async throws {
+        let created = await model.createOwnerObject(server:host,label:"Isolated virtual socket audit",kind:"device",phone:"",url:"",secret:"",claimCode:"",registerDevice:true)
+        XCTAssertTrue(created)
+        let original = try XCTUnwrap(model.owners.first?.objects?.first)
+        _ = try model.ownerSocketBindingCode(server:host,objectID:original.id)
+        let owner = try XCTUnwrap(model.owners.first)
+        let object = try XCTUnwrap(owner.objects?.first)
+        let credentials = try XCTUnwrap(model.ownerDeviceCredentials(server:host,objectID:object.id))
+        let number = try XCTUnwrap(object.numberID)
+        let secret = try GuestCrypto.decrypt(key:owner.masterKey,envelope:try XCTUnwrap(object.wrappedSocketSecret))
+        model.ownerControl.resume()
+        let ready = await eventually { model.ownerControl.readyForTap(server:host) }; XCTAssertTrue(ready)
+        XCTAssertEqual(model.objectAvailability(.owned(owner,object)),.offline)
+        let session = URLSession(configuration:.ephemeral)
+        defer { session.invalidateAndCancel() }
+        // This controller exists only in this test, under its freshly created
+        // owner. It has no hardware, relay or access to any user's identity.
+        let socket = session.webSocketTask(with:URL(string:"wss://entrixy.com/ws")!)
+        socket.resume(); defer { socket.cancel(with:.normalClosure,reason:nil) }
+        let deadline = Task {
+            do { try await Task.sleep(nanoseconds:30_000_000_000) } catch { return }
+            socket.cancel(with:.goingAway,reason:nil)
+        }
+        defer { deadline.cancel() }
+        func send(_ value:[String:Any]) async throws {
+            let bytes = try JSONSerialization.data(withJSONObject:value,options:.sortedKeys)
+            try await socket.send(.string(String(decoding:bytes,as:UTF8.self)))
+        }
+        func receive(_ expected:String) async throws -> [String:Any] {
+            for _ in 0..<12 {
+                let frame = try await socket.receive()
+                guard case let .string(text) = frame,
+                      let value = try JSONSerialization.jsonObject(with:Data(text.utf8)) as? [String:Any] else {
+                    throw GuestCrypto.Failure.invalidEnvelope
+                }
+                if value["type"] as? String == expected { return value }
+                if value["type"] as? String == "error" { throw GuestCrypto.Failure.invalidEnvelope }
+            }
+            throw GuestCrypto.Failure.invalidEnvelope
+        }
+        try await send(["type":"device_hello","device_key":credentials.key,"device_secret":credentials.secret,"e2ee":true])
+        _ = try await receive("device_ok")
+        let online = await eventually { model.ownerControl.onlineDevices[host]?.contains(credentials.deviceID) == true }
+        XCTAssertTrue(online); XCTAssertEqual(model.objectAvailability(.owned(owner,object)),.ready)
+        let intent = try XCTUnwrap(model.ownerActionIntent(server:host,objectID:object.id))
+        XCTAssertEqual(intent.action,.open)
+        await model.execute(intent)
+        let request = try await receive("sock_challenge_req")
+        XCTAssertEqual(request["number_id"] as? Int,number)
+        let command = try XCTUnwrap(request["command_id"] as? String)
+        let nonce = GuestCrypto.randomBytes(count:16)
+        try await send(["type":"sock_challenge","command_id":command,"nonce":nonce.base64EncodedString()])
+        let fire = try await receive("sock_fire")
+        XCTAssertEqual(fire["command_id"] as? String,command)
+        XCTAssertEqual(fire["nonce"] as? String,nonce.base64EncodedString())
+        let expected = Data(HMAC<SHA256>.authenticationCode(for:nonce,using:SymmetricKey(data:secret)).prefix(16))
+        XCTAssertEqual(fire["proof"] as? String,expected.base64EncodedString())
+        let result = "Verified isolated virtual-controller response"
+        try await send(["type":"device_status","command_id":command,"message":result,"level":"success","final":true])
+        let completed = await eventually { model.journal.first?.result == result }
+        XCTAssertTrue(completed); XCTAssertEqual(model.journal.first?.level,"success")
+        XCTAssertEqual(model.journal.count,1)
+        socket.cancel(with:.normalClosure,reason:nil)
+        let offline = await eventually { model.ownerControl.readyForTap(server:host) && model.ownerControl.onlineDevices[host]?.contains(credentials.deviceID) != true }
+        XCTAssertTrue(offline); XCTAssertEqual(model.objectAvailability(.owned(owner,object)),.offline)
+        await model.deleteOwnerObject(server:host,objectID:object.id)
+        XCTAssertTrue(model.owners.first?.objects?.isEmpty == true)
+    }
+
     func testRealOwnerAndGuestKeyLifecycleAcrossHTTPSWebSocketRelaunchAndEncryptedBackup() async throws {
         let host = "entrixy.com"
         let router = ServerPrivacyRouter(); defer { router.stop(); ServerSessionPolicy.shared.install({ _ in }) }
@@ -339,6 +410,8 @@ private final class LiveRegistrationStorage: StateStorage {
             XCTAssertTrue(owner.owners.first?.objects?.isEmpty == true)
             XCTAssertTrue(owner.journal.isEmpty && guest.journal.isEmpty && recipient.journal.isEmpty,
                 "Key management and synchronization must not create fake action history")
+            phase = "virtual-controller-roundtrip"
+            try await verifyVirtualControllerRoundTrip(owner,server:host)
         } catch {
             let diagnostic = error as NSError
             print("LIVE_KEY_LIFECYCLE_FAILURE phase=\(phase); domain=\(diagnostic.domain); code=\(diagnostic.code); taskCancelled=\(Task.isCancelled)")

@@ -131,6 +131,7 @@ def review_test_products(products, *, capture=True):
     environment['ENTRIXY_REVIEW_CAPTURE'] = '1' if capture else '0'
     if not capture:
         environment['ENTRIXY_CHECKPOINT_ASSERTIONS'] = '1'
+        environment['ENTRIXY_LAYOUT_CAPTURE'] = '1'
     # Keep __TESTROOT__ relative paths valid: the copy stays beside the original.
     destination = source.with_name(source.stem + ('-review' if capture else '-complete') + '.xctestrun')
     destination.write_bytes(plistlib.dumps(data))

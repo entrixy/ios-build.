@@ -4,7 +4,7 @@ final class NavigationUITests: XCTestCase {
     private var activeApp: XCUIApplication?
     private static var capturedStates = Set<String>()
     private func reviewCapture(_ state: String, settledBy reference: XCUIElement? = nil) {
-        let capture = ProcessInfo.processInfo.environment["ENTRIXY_REVIEW_CAPTURE"] == "1"
+        let capture = ProcessInfo.processInfo.environment["ENTRIXY_REVIEW_CAPTURE"] == "1" || ProcessInfo.processInfo.environment["ENTRIXY_LAYOUT_CAPTURE"] == "1"
         guard capture || ProcessInfo.processInfo.environment["ENTRIXY_CHECKPOINT_ASSERTIONS"] == "1" else { return }
         guard
               Self.capturedStates.insert(state).inserted else { return }
@@ -1060,6 +1060,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(copy.waitForExistence(timeout:10))
         bringFullyIntoView(copy,in:app); copy.tap()
         XCTAssertTrue(app.staticTexts["Скопировано"].waitForExistence(timeout:5))
+        reviewCapture("webhook-copy-confirmation",settledBy:copy)
         XCTAssertEqual(app.textFields["webhook-signing-secret"].value as? String,"public-capture-secret")
         let phone = app.buttons["С вашего телефона (приватно)"]
         bringFullyIntoView(phone,in:app); phone.tap()
@@ -1070,6 +1071,7 @@ final class NavigationUITests: XCTestCase {
         let save = app.buttons["owner-object-save"]
         bringFullyIntoView(save,in:app)
         XCTAssertTrue(save.isEnabled)
+        reviewCapture("webhook-server-mode",settledBy:save)
         // No real webhook or object mutation is sent by this presentation test.
     }
     func testObjectCameraSettingsStayInsideEditorWhileScrolling() {

@@ -329,6 +329,13 @@ class ReviewPipelineTests(unittest.TestCase):
             targets = plistlib.loads(result.read_bytes())['TestConfigurations'][0]['TestTargets']
             self.assertNotIn('ENTRIXY_REVIEW_CAPTURE',targets[0]['EnvironmentVariables'])
             self.assertEqual(targets[1]['EnvironmentVariables'],{'KEEP':'ui','ENTRIXY_REVIEW_CAPTURE':'1'})
+            complete = plistlib.loads(review_test_products(root,capture=False).read_bytes())
+            complete_targets = complete['TestConfigurations'][0]['TestTargets']
+            self.assertEqual(complete_targets[0],targets[0])
+            self.assertEqual(complete_targets[1]['EnvironmentVariables'],{
+                'KEEP':'ui','ENTRIXY_REVIEW_CAPTURE':'0','ENTRIXY_CHECKPOINT_ASSERTIONS':'1','ENTRIXY_LAYOUT_CAPTURE':'1'})
+            self.assertEqual({k:v for k,v in complete_targets[1].items() if k != 'EnvironmentVariables'},
+                             {k:v for k,v in targets[1].items() if k != 'EnvironmentVariables'})
             self.assertEqual(targets[1]['TestBundlePath'],'__TESTROOT__/EntrixyUITests.xctest')
 
     def exportFixture(self, *, duplicate=False, failed=False):

@@ -356,7 +356,7 @@ final class OwnerControlModel: ObservableObject {
             messages[attempt.objectID] = message
             // Only an actual controller/server response changes the durable result.
             if app.journal.contains(where: { $0.id == attempt.journalID }) { app.actionResult(actionKey: attempt.actionKey, result: message, level: level, replace: true) }
-            if json["final"] as? Bool != false { attempt.timeout?.cancel(); link.attempt = nil; link.live.close() }
+            if json["final"] as? Bool != false { attempt.timeout?.cancel(); link.attempt = nil }
         } else if type == "error", let reason = json["reason"] as? String,
                   ["device_offline", "forbidden", "not_device", "not_webhook", "rate_limit", "rate_limited"].contains(reason) {
             let message = reason == "device_offline" ? "Контроллер не в сети" : "Сервер отклонил запрос"
@@ -367,7 +367,7 @@ final class OwnerControlModel: ObservableObject {
             if correlated && app.journal.contains(where: { $0.id == attempt.journalID }) {
                 app.actionResult(actionKey: attempt.actionKey, result: message, level: "danger", replace: true)
             } else { messages[attempt.objectID] = "Сервер вернул ошибку; результат команды не подтверждён" }
-            attempt.timeout?.cancel(); link.attempt = nil; link.live.close()
+            attempt.timeout?.cancel(); link.attempt = nil
         }
     }
 

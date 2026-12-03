@@ -19,7 +19,7 @@ struct ClipboardCopyButton<Label: View>: View {
             UIAccessibility.post(notification:.announcement,argument:ProductText.string("device_qr_copied"))
             confirmation?.cancel()
             confirmation = Task { @MainActor in
-                do { try await Task.sleep(nanoseconds:2_000_000_000) } catch { return }
+                do { try await Task.sleep(nanoseconds:3_000_000_000) } catch { return }
                 copied = false
             }
         } label: {

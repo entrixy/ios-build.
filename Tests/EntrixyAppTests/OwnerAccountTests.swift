@@ -110,6 +110,7 @@ private final class RecordingOwnerChannel: OwnerLiveTransport {
     let frames: AsyncThrowingStream<Data, Error>
     private let continuation: AsyncThrowingStream<Data, Error>.Continuation
     var writes: [[String: Any]] = []
+    private(set) var closeCount = 0
     var onWrite: (([String: Any]) throws -> Void)?
     init() {
         var output: AsyncThrowingStream<Data, Error>.Continuation!
@@ -123,7 +124,7 @@ private final class RecordingOwnerChannel: OwnerLiveTransport {
         writes.append(json)
         try onWrite?(json)
     }
-    func close() { continuation.finish() }
+    func close() { closeCount += 1; continuation.finish() }
 }
 
 final class OwnerAccountTests: XCTestCase {
@@ -565,6 +566,8 @@ final class OwnerAccountTests: XCTestCase {
         XCTAssertEqual(channel.writes.count, 1)
         XCTAssertEqual(model.journal.count, 1)
         XCTAssertEqual(model.journal.first?.result, "Actual recording response")
+        XCTAssertEqual(channel.closeCount,0,"A completed command must not disconnect the authenticated owner socket")
+        XCTAssertTrue(control.readyForTap(server:"owner.invalid"))
     }
 
     @MainActor func testBackgroundRetainsAuthenticatedStatusWithoutAllowingPhysicalCommand() async throws {

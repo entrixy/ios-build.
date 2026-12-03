@@ -85,7 +85,7 @@ import EntrixyCore
             } else {
                 let message = "Запись отправлена. Эта версия контроллера не подтверждает результат команды."
                 messageLevels[objectID] = "warning"
-            messages[objectID] = message
+                messages[objectID] = message
                 if let actionKey { app.actionResult(actionKey: actionKey, result: message, level: "warning", replace: true) }
             }
             await connection.close()
@@ -93,7 +93,8 @@ import EntrixyCore
             if let channel { await channel.close() }
             guard generation == current else { return }
             let message = actionKey == nil ? error.localizedDescription : "Результат Bluetooth-команды неизвестен. Автоматического повтора не будет."
-            messageLevels[objectID] = "warning"
+            messageLevels[objectID] = actionKey == nil ? "error" : "warning"
+            if actionKey == nil { AppSoundCenter.shared.play(.error) }
             messages[objectID] = message
             if let actionKey { app.actionResult(actionKey: actionKey, result: message, level: "warning", replace: true) }
         }
