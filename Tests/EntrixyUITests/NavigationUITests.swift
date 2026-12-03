@@ -85,13 +85,29 @@ final class NavigationUITests: XCTestCase {
         let blob = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX" + String(repeating:"A",count:43)
         let link = "https://entrixy.com/key?lang=ru#" + blob
         let safari = XCUIApplication(bundleIdentifier:"com.apple.mobilesafari")
+        activeApp = safari
         if #available(iOS 16.4,*) { safari.open(try XCTUnwrap(URL(string:link))) }
         else { return XCTFail("The required Safari URL test needs iOS16.4 or newer") }
         let copy = safari.buttons["Скопировать ключ для iPhone"]
         let websiteReady = copy.waitForExistence(timeout:30)
         if !websiteReady { print("SAFARI_KEY_PAGE_FAILURE\n" + safari.debugDescription) }
-        XCTAssertTrue(websiteReady); copy.tap()
-        XCTAssertTrue(safari.buttons["Скопировано"].waitForExistence(timeout:10))
+        XCTAssertTrue(websiteReady)
+        // A fresh Safari can cover its page with the native first-run TipView
+        // (observed “View Bookmarks, Share Menu, and Open Tabs”). Dismiss that
+        // real popover before the ONE copy gesture; never retry the copy or
+        // inject a clipboard value to hide a lost gesture.
+        let tip = safari.descendants(matching:.any).matching(identifier:"TipView").firstMatch
+        if tip.waitForExistence(timeout:5) {
+            let close = safari.popovers.buttons["xmark.circle.fill"]
+            XCTAssertTrue(close.isHittable); close.tap()
+            let dismissed = XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in !tip.exists },object:nil)
+            XCTAssertEqual(XCTWaiter.wait(for:[dismissed],timeout:10),.completed)
+        }
+        XCTAssertTrue(waitForStable(copy,in:safari))
+        copy.tap()
+        let didCopy = safari.buttons["Скопировано"].waitForExistence(timeout:10)
+        if !didCopy { print("SAFARI_COPY_FAILURE\n" + safari.debugDescription) }
+        XCTAssertTrue(didCopy)
         app.launchArguments = ["--stage-two","empty","--ui-clipboard-intake","-AppleLanguages","(ru)","-AppleLocale","ru_RU"]
         app.launch(); activeApp = app
         let allow = NSPredicate(format:"label IN %@",["Allow Paste","Разрешить вставку","Разрешить"])
