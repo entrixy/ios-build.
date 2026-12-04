@@ -79,10 +79,31 @@ jobs:
           if not list(output.rglob('*.png')):
               raise RuntimeError('Missing original owner preflight UI frames')
           PYCODE
+      - name: Retain verified owner checkpoint while complete checks continue
+        if: ${{ success() && steps.owner_service.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: owner-service-checkpoint
+          path: |
+            .local-checks/ci/owner-service-preflight.log
+            .local-checks/ci/prepared-device.json
+            .local-checks/ci/contact-server-focused.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Verify backup lifecycle and actual Files round trip before the full suite
         id: backup_files
         if: ${{ success() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' }}
         run: python3 scripts/test_simulator.py --use-built-tests --test EntrixyUITests/NavigationUITests/testBackupFilesExportImportAndWrongPasswordPreserveExistingAccess --test EntrixyUITests/NavigationUITests/testSoundSettingsAndBackupPasswordFormUseRealControlsWithoutExporting --test EntrixyAppTests/BackupPresentationTests --test EntrixyAppTests/CoordinatedBackupFileWriterTests --iterations 2 --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device 2>&1 | tee .local-checks/ci/backup-files-preflight.log
+      - name: Retain verified backup checkpoint while complete checks continue
+        if: ${{ success() && steps.backup_files.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: backup-files-checkpoint
+          path: |
+            .local-checks/ci/backup-files-preflight.log
+            .local-checks/ci/prepared-device.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Run complete hosted and UI suite before packaging
         id: application_tests
         if: ${{ always() && steps.debug_build.outcome == 'success' && steps.simulator_prepare.outcome == 'success' && steps.backup_files.outcome == 'success' }}
