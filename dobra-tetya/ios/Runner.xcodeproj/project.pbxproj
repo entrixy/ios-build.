@@ -24,6 +24,7 @@
 		A10200000000000000000002 /* bridge.js in Resources */ = {isa = PBXBuildFile; fileRef = A10100000000000000000002 /* bridge.js */; };
 		A10200000000000000000006 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10100000000000000000006 /* PrivacyInfo.xcprivacy */; };
 		A10200000000000000000010 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = A10400000000000000000000 /* FirebaseMessaging */; };
+		A10200000000000000000011 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = A10400000000000000000001 /* FirebaseAppCheck */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -82,6 +83,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10200000000000000000010 /* FirebaseMessaging in Frameworks */,
+				A10200000000000000000011 /* FirebaseAppCheck in Frameworks */,
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -190,6 +192,7 @@
 			name = Runner;
 			packageProductDependencies = (
 				A10400000000000000000000 /* FirebaseMessaging */,
+				A10400000000000000000001 /* FirebaseAppCheck */,
 				78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */,
 			);
 			productName = Runner;
@@ -706,6 +709,11 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = FlutterGeneratedPluginSwiftPackage;
 		};
+        A10400000000000000000001 /* FirebaseAppCheck */ = {
+            isa = XCSwiftPackageProductDependency;
+            package = A10300000000000000000000 /* Firebase */;
+            productName = FirebaseAppCheck;
+        };
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 97C146E61CF9000F007C117D /* Project object */;

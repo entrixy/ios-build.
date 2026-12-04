@@ -21,6 +21,14 @@ import Security
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "DobraWorkspace") {
       registrar.register(WorkspaceFactory(messenger: registrar.messenger()), withId: "ru.tyotya.ios/workspace")
+      let appCheck = FlutterMethodChannel(name: "ru.tyotya/native-app-check", binaryMessenger: registrar.messenger())
+      appCheck.setMethodCallHandler { call, result in
+        guard call.method == "token" else { result(FlutterMethodNotImplemented); return }
+        GatewayAppCheck.token { token in
+          if let token = token { result(token) }
+          else { result(FlutterError(code:"APP_CHECK",message:"Не удалось подтвердить приложение",details:nil)) }
+        }
+      }
       let vault = FlutterMethodChannel(name: "ru.tyotya/child-vault", binaryMessenger: registrar.messenger())
       vault.setMethodCallHandler { call, result in
         let query: [String: Any] = [kSecClass as String:kSecClassGenericPassword,

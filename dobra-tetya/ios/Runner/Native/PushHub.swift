@@ -4,6 +4,8 @@ import WebKit
 import UserNotifications
 import FirebaseCore
 import FirebaseMessaging
+import FirebaseAppCheck
+import DeviceCheck
 
 enum PushRoute {
     static func resolve(_ value: String, origin: URL) -> URL? {
@@ -38,6 +40,7 @@ final class PushHub: NSObject, UNUserNotificationCenterDelegate, MessagingDelega
         // Test/simulator builds work without credentials and never connect to Firebase.
         guard !configured, let path=Bundle.main.path(forResource:"GoogleService-Info",ofType:"plist"),
               let options=FirebaseOptions(contentsOfFile:path), options.bundleID==Bundle.main.bundleIdentifier else { return }
+        AppCheck.setAppCheckProviderFactory(GatewayAppCheckProviderFactory())
         FirebaseApp.configure(options:options)
         Messaging.messaging().isAutoInitEnabled=false
         Messaging.messaging().delegate=self
@@ -155,6 +158,25 @@ final class PushHub: NSObject, UNUserNotificationCenterDelegate, MessagingDelega
                 else if self.uid==nil {self.pendingTap=(owner,path)}
             }
             completionHandler()
+        }
+    }
+}
+
+
+// Real app/device attestation. Sideload/simulator is not silently trusted via a
+// bundled debug credential. Old production endpoints remain until gateway QA.
+final class GatewayAppCheckProviderFactory: NSObject, AppCheckProviderFactory {
+    func createProvider(with app: FirebaseApp) -> AppCheckProvider? {
+        if DCAppAttestService.shared.isSupported { return AppAttestProvider(app: app) }
+        return DeviceCheckProvider(app: app)
+    }
+}
+
+enum GatewayAppCheck {
+    static func token(completion: @escaping (String?) -> Void) {
+        guard FirebaseApp.app() != nil else { completion(nil); return }
+        AppCheck.appCheck().token(forcingRefresh: false) { token, _ in
+            DispatchQueue.main.async { completion(token?.token) }
         }
     }
 }
