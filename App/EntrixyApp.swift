@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Combine
 import EntrixyCore
 
@@ -8,6 +9,16 @@ struct EntrixyApp: App {
     @AppStorage("entrixy.appearance") private var appearance = "system"
     @AppStorage("entrixy.language") private var language = ""
     @State private var localGeneration = UUID()
+    init() {
+        // Apply before any NavigationStack is created, including simulator routes.
+        // Root section headings are text too; only the tab labels keep their size.
+        UINavigationBar.appearance().largeTitleTextAttributes = [
+            .font: UIFontMetrics(forTextStyle:.title2).scaledFont(for:UIFont.systemFont(ofSize:24,weight:.bold))
+        ]
+        UINavigationBar.appearance().titleTextAttributes = [
+            .font: UIFontMetrics(forTextStyle:.subheadline).scaledFont(for:UIFont.systemFont(ofSize:15,weight:.semibold))
+        ]
+    }
     var body: some Scene {
         WindowGroup {
             Group {

@@ -881,7 +881,7 @@ final class NavigationUITests: XCTestCase {
         let close = app.buttons["Закрыть"]
         XCTAssertTrue(close.isHittable)
         XCTAssertGreaterThan(close.frame.width,200,"A text footer must use the full dialog width, not a 48pt icon tile")
-        XCTAssertGreaterThanOrEqual(close.frame.height,48)
+        XCTAssertGreaterThanOrEqual(close.frame.height + 0.001,48,"Allow subpixel floating-point representation of the 48pt minimum")
         reviewCapture("ble-information",settledBy:close)
         close.tap()
         XCTAssertTrue(info.waitForExistence(timeout:10))
