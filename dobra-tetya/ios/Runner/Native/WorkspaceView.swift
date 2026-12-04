@@ -2,6 +2,7 @@ import Flutter
 import UIKit
 import WebKit
 import CoreLocation
+import AVFoundation
 
 final class WorkspaceFactory: NSObject, FlutterPlatformViewFactory {
     #if DEBUG
@@ -321,7 +322,34 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
               origin.port == 0 || origin.port == 443,
               webView.url?.host?.lowercased() == origin.host.lowercased(),
               UIApplication.shared.applicationState == .active else { decisionHandler(.deny); return }
-        decisionHandler(.prompt) // The user, never a JS uid, grants camera/microphone access.
+        let document = webView.url
+        let promptGeneration = generation
+        let media: [AVMediaType]
+        switch type {
+        case .camera: media = [.video]
+        case .microphone: media = [.audio]
+        case .cameraAndMicrophone: media = [.video, .audio]
+        @unknown default: decisionHandler(.deny); return
+        }
+        // Ask the OS as the named application, then admit only this still-current
+        // trusted main frame. Do not display a second website-origin prompt.
+        func authorize(_ index: Int) {
+            guard UIApplication.shared.applicationState == .active,
+                  self.generation == promptGeneration, webView.url == document,
+                  OriginPolicy.trusted(webView.url) else { decisionHandler(.deny); return }
+            guard index < media.count else { decisionHandler(.grant); return }
+            switch AVCaptureDevice.authorizationStatus(for: media[index]) {
+            case .authorized: authorize(index + 1)
+            case .notDetermined:
+                AVCaptureDevice.requestAccess(for: media[index]) { allowed in
+                    DispatchQueue.main.async {
+                        if allowed { authorize(index + 1) } else { decisionHandler(.deny) }
+                    }
+                }
+            default: decisionHandler(.deny)
+            }
+        }
+        authorize(0)
     }
 
     // Web chat and order forms use alert/confirm/prompt; WK has no default UI delegate.

@@ -1,4 +1,6 @@
 import Foundation
+import WebKit
+import Network
 
 struct PushTokenResetState {
     private(set) var required=false
@@ -98,4 +100,21 @@ struct GeoSampleSchedule {
     mutating func probed(now: TimeInterval) { probedAt = now }
     mutating func attempted(now: TimeInterval) { attemptedAt = now }
     mutating func stored(now: TimeInterval) { storedAt = now }
+}
+
+// Opt-in only: called before navigation, never reconfigured during a recording.
+// TLS stays in WebKit. Loopback proxy forwards only the canonical CONNECT target.
+enum NativeGatewayProxy {
+    static func install(on store: WKWebsiteDataStore, port: Int) -> Bool {
+        guard (1024...65535).contains(port) else { return false }
+        if #available(iOS 17.0, *) {
+            let endpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: UInt16(port))!)
+            var proxy = ProxyConfiguration(httpCONNECTProxy: endpoint)
+            proxy.matchDomains = ["dobraya.tyotya.ru"]
+            store.proxyConfigurations = [proxy]
+            return true
+        }
+        // Never silently fall through to uncontrolled DNS / another origin.
+        return false
+    }
 }
