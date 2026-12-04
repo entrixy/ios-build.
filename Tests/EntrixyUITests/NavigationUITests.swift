@@ -134,7 +134,12 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["key-import-accept"].exists)
         reviewCapture("clipboard-key-found",settledBy:app.buttons["Отмена"])
         app.buttons["Отмена"].tap()
+        // SwiftUI dismissal and removal of the remote AX tree are asynchronous.
+        // Observe actual removal before checking a later foreground transition.
+        let importDismissed = XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in !input.exists },object:nil)
+        XCTAssertEqual(XCTWaiter.wait(for:[importDismissed],timeout:10),.completed)
         XCTAssertFalse(input.exists)
+        XCTAssertTrue(waitForStable(app.buttons["main-tab-settings"],in:app))
         safari.activate(); app.activate()
         XCTAssertFalse(input.waitForExistence(timeout:3),"Returning with the same clipboard must not reopen an already offered key")
         safari.terminate()
