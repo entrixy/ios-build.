@@ -285,7 +285,7 @@ struct BLEInformationDialog: View {
             TimelineView(.periodic(from:.now,by:1)) { timeline in
                 VStack(alignment:.leading,spacing:16) {
                     Text(model.catalogObject(target).map { model.objectLabel($0) } ?? ProductText.string("set_info"))
-                        .font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        .font(AppTypography.heading).accessibilityAddTraits(.isHeader)
                     if let entry = model.catalogObject(target), case .owned(let owner,_) = entry,
                        model.ownerAccessIsUsable(owner.server), let info = model.bleInformation[target] {
                         KeyValueRow(title:ProductText.string("ble_info_battery"),value:"\(info.batteryPercent)%")
@@ -300,7 +300,7 @@ struct BLEInformationDialog: View {
                 }
             }
         } footer: {
-            Button(ProductText.string("btn_close")) { model.bleInformationTarget = nil }.buttonStyle(SquareIconActionStyle())
+            Button(ProductText.string("btn_close")) { model.bleInformationTarget = nil }.buttonStyle(SecondaryActionStyle())
         }
     }
     private func hardware(_ value: UInt8) -> String {

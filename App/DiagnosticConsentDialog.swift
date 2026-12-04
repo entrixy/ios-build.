@@ -126,13 +126,13 @@ private final class ConsentActionButton: UIButton {
             label.adjustsFontForContentSizeCategory = true; label.isAccessibilityElement = true
             label.accessibilityTraits = .staticText; label.textColor = .label
         }
-        let titleFont = UIFont.preferredFont(forTextStyle:.title3)
+        let titleFont = UIFont.preferredFont(forTextStyle:.subheadline)
         titleLabel.font = UIFont(descriptor:titleFont.fontDescriptor.withSymbolicTraits(.traitBold) ?? titleFont.fontDescriptor,size:0)
         titleLabel.accessibilityTraits.insert(.header)
         titleLabel.accessibilityIdentifier = "diagnostic-consent-title"
-        bodyLabel.font = .preferredFont(forTextStyle:.body)
+        bodyLabel.font = .preferredFont(forTextStyle:.footnote)
         bodyLabel.accessibilityIdentifier = "diagnostic-consent-body"
-        errorLabel.font = .preferredFont(forTextStyle:.footnote); errorLabel.textColor = UIColor(AppPalette.destructive)
+        errorLabel.font = .preferredFont(forTextStyle:.caption2); errorLabel.textColor = UIColor(AppPalette.destructive)
         labels.axis = .vertical; labels.spacing = DesignMetrics.dialogGap
         [titleLabel,bodyLabel,errorLabel].forEach { labels.addArrangedSubview($0) }
         labels.translatesAutoresizingMaskIntoConstraints = false
@@ -140,7 +140,7 @@ private final class ConsentActionButton: UIButton {
         scroll.addSubview(labels)
         footer.axis = .horizontal; footer.spacing = DesignMetrics.dialogActionGap; footer.distribution = .fillEqually
         for button in [later,allow] {
-            button.titleLabel?.font = .preferredFont(forTextStyle:.headline)
+            button.titleLabel?.font = UIFontMetrics(forTextStyle:.footnote).scaledFont(for:UIFont.systemFont(ofSize:13,weight:.semibold))
             button.titleLabel?.adjustsFontForContentSizeCategory = true
             button.titleLabel?.numberOfLines = 0
             button.titleLabel?.textAlignment = .center
