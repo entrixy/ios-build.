@@ -1052,9 +1052,9 @@ final class NavigationUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["--stage-two","empty","--contact-picker-regression","-AppleLanguages","(ru)","-AppleLocale","ru_RU"]
         app.launch(); activeApp = app
-        let add = app.buttons["Добавить объект"]
-        XCTAssertTrue(add.waitForExistence(timeout:20)); XCTAssertTrue(waitForStable(add,in:app))
-        add.tap()
+        let openObjectCreation = app.buttons["Добавить объект"]
+        XCTAssertTrue(openObjectCreation.waitForExistence(timeout:20)); XCTAssertTrue(waitForStable(openObjectCreation,in:app))
+        openObjectCreation.tap()
         let contactButton = app.buttons["Добавить из контактов"]
         XCTAssertTrue(contactButton.waitForExistence(timeout:10))
         for _ in 0..<5 { if contactButton.isHittable { break }; app.swipeUp() }
