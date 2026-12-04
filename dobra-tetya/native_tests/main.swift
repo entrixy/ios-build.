@@ -57,3 +57,16 @@ for sampleInterval in [10.0,30.0,300.0] {
     check(stationary.shouldProbe(now:sampleInterval,interval:sampleInterval),"stationary probe honors server interval including10s trips")
 }
 print("OriginPolicy: \(checks) checks passed")
+
+check(NativeGatewayTunnel.allowedHeader(Data("CONNECT dobraya.tyotya.ru:443 HTTP/1.1\r\nHost: dobraya.tyotya.ru:443\r\n\r\n".utf8)), "canonical proxy target")
+for header in [
+    "CONNECT 127.0.0.1:22 HTTP/1.1\r\n\r\n",
+    "CONNECT dobraya.tyotya.ru.evil:443 HTTP/1.1\r\n\r\n",
+    "GET https://dobraya.tyotya.ru/ HTTP/1.1\r\n\r\n",
+    "CONNECT dobraya.tyotya.ru:443 HTTP/1.1\r\nContent-Length: 5\r\n\r\n",
+    "CONNECT dobraya.tyotya.ru:443 HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n"
+] { check(!NativeGatewayTunnel.allowedHeader(Data(header.utf8)), "no arbitrary proxy/body") }
+let proxyConfig = URLSessionConfiguration.ephemeral
+NativeGatewayTunnel.configure(proxyConfig, port: 34567)
+check(proxyConfig.connectionProxyDictionary?["HTTPSPort"] as? Int == 34567, "native HTTPS same transport")
+print("Gateway header/native configuration checks passed")

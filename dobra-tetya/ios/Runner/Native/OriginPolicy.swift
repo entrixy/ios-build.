@@ -118,3 +118,206 @@ enum NativeGatewayProxy {
         return false
     }
 }
+
+// Native transport survives the Dart/UI isolate. It never decrypts TLS or replays
+// a stream once the 200 CONNECT response has been sent to WebKit/URLSession.
+final class NativeGatewayTunnel {
+    static let origin = "dobraya.tyotya.ru"
+    static let russianBackends = ["87.242.87.150", "188.138.29.189"]
+    private let queue = DispatchQueue(label: "ru.tyotya.native-gateway")
+    private let backends: [String]
+    private var selected = 0
+    private var listener: NWListener?
+    private var streams: [UUID: GatewayStream] = [:]
+    private var stopped = false
+    private var startCompletion: ((Result<UInt16, Error>) -> Void)?
+    private(set) var port: UInt16?
+
+    init(verifiedMarketAddresses: [String] = NativeGatewayTunnel.russianBackends) {
+        // Addresses must be obtained from a verified SAME-MARKET configuration.
+        precondition(!verifiedMarketAddresses.isEmpty && verifiedMarketAddresses.count <= 4)
+        precondition(verifiedMarketAddresses.allSatisfy { IPv4Address($0) != nil || IPv6Address($0) != nil })
+        backends = verifiedMarketAddresses
+    }
+
+    static func allowedHeader(_ data: Data) -> Bool {
+        guard data.count <= 8192, let text = String(data: data, encoding: .ascii),
+              text.hasSuffix("\r\n\r\n") else { return false }
+        let lines = text.components(separatedBy: "\r\n")
+        return lines.first == "CONNECT \(origin):443 HTTP/1.1"
+            && !lines.contains { $0.lowercased().hasPrefix("content-length:") || $0.lowercased().hasPrefix("transfer-encoding:") }
+    }
+
+    func start(completion: @escaping (Result<UInt16, Error>) -> Void) {
+        queue.async {
+            guard !self.stopped, self.listener == nil else {
+                DispatchQueue.main.async { completion(.failure(URLError(.cannotConnectToHost))) }; return
+            }
+            do {
+                let parameters = NWParameters.tcp
+                parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+                let listener = try NWListener(using: parameters)
+                self.listener = listener; self.startCompletion = completion
+                listener.stateUpdateHandler = { [weak self] state in
+                    guard let self = self else { return }
+                    switch state {
+                    case .ready:
+                        if let port = listener.port?.rawValue {
+                            self.port = port; self.finishStart(.success(port))
+                        } else { self.finishStart(.failure(URLError(.cannotConnectToHost))) }
+                    case .failed(let error): self.finishStart(.failure(error)); self.stopOnQueue()
+                    default: break
+                    }
+                }
+                listener.newConnectionHandler = { [weak self] connection in self?.accept(connection) }
+                listener.start(queue: self.queue)
+            } catch { self.finishStart(.failure(error)) }
+        }
+    }
+
+    private func finishStart(_ result: Result<UInt16, Error>) {
+        guard let done = startCompletion else { return }
+        startCompletion = nil
+        DispatchQueue.main.async { done(result) }
+    }
+
+    private func accept(_ connection: NWConnection) {
+        guard !stopped, streams.count < 32 else { connection.cancel(); return }
+        let id = UUID()
+        let order = [selected] + backends.indices.filter { $0 != selected }
+        let stream = GatewayStream(client: connection, addresses: order.map { backends[$0] }, queue: queue,
+            onSelected: { [weak self] index in self?.selected = order[index] },
+            onClose: { [weak self] in self?.streams.removeValue(forKey: id) })
+        streams[id] = stream; stream.start()
+    }
+
+    func stop() { queue.async { self.stopOnQueue() } }
+    private func stopOnQueue() {
+        stopped = true
+        listener?.stateUpdateHandler = nil; listener?.newConnectionHandler = nil
+        listener?.cancel(); listener = nil
+        let active = Array(streams.values); streams.removeAll()
+        active.forEach { $0.close() }
+        finishStart(.failure(URLError(.cancelled)))
+    }
+
+    /// Apply to all native API sessions as well as WebKit, before creating tasks.
+    /// Never change this during an existing request or copy session cookies to
+    /// another origin. Loopback proxy enforces the one canonical CONNECT target.
+    static func configure(_ configuration: URLSessionConfiguration, port: UInt16) {
+        configuration.connectionProxyDictionary = [
+            "HTTPEnable": 1, "HTTPProxy": "127.0.0.1", "HTTPPort": Int(port),
+            "HTTPSEnable": 1, "HTTPSProxy": "127.0.0.1", "HTTPSPort": Int(port),
+            "ExceptionsList": ["localhost", "127.0.0.1"]
+        ]
+    }
+}
+
+private final class GatewayStream {
+    private let client: NWConnection
+    private var upstream: NWConnection?
+    private let addresses: [String]
+    private let queue: DispatchQueue
+    private let onSelected: (Int) -> Void
+    private var onClose: (() -> Void)?
+    private var header = Data()
+    private var deadline: DispatchWorkItem?
+    private var closed = false
+    private var established = false
+    private var attempt = 0
+
+    init(client: NWConnection, addresses: [String], queue: DispatchQueue,
+         onSelected: @escaping (Int) -> Void, onClose: @escaping () -> Void) {
+        self.client = client; self.addresses = addresses; self.queue = queue
+        self.onSelected = onSelected; self.onClose = onClose
+    }
+    func start() {
+        client.stateUpdateHandler = { [weak self] state in
+            guard let self = self else { return }
+            switch state {
+            case .ready: self.readHeader()
+            case .failed, .cancelled: self.close()
+            default: break
+            }
+        }
+        timeout(5) { [weak self] in self?.close() }
+        client.start(queue: queue)
+    }
+    private func timeout(_ seconds: Double, _ action: @escaping () -> Void) {
+        deadline?.cancel()
+        let work = DispatchWorkItem(block: action); deadline = work
+        queue.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+    private func readHeader() {
+        client.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] data, _, complete, error in
+            guard let self = self, !self.closed else { return }
+            if let data = data { self.header.append(data) }
+            if self.header.count > 8192 { self.reject(431); return }
+            if let end = self.header.range(of: Data("\r\n\r\n".utf8)) {
+                // Reject pipelined bytes until CONNECT succeeds: no ambiguous body.
+                guard end.upperBound == self.header.endIndex, NativeGatewayTunnel.allowedHeader(self.header) else {
+                    self.reject(403); return
+                }
+                self.deadline?.cancel(); self.connect(); return
+            }
+            if complete || error != nil { self.close(); return }
+            self.readHeader()
+        }
+    }
+    private func connect() {
+        guard !closed, attempt < addresses.count else { reject(502); return }
+        let index = attempt; attempt += 1
+        let connection = NWConnection(host: NWEndpoint.Host(addresses[index]), port: .https, using: .tcp)
+        upstream = connection
+        timeout(4) { [weak self, weak connection] in
+            guard let connection = connection else { return }; self?.failed(connection)
+        }
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            guard let self = self, let connection = connection,
+                  !self.closed, self.upstream === connection else { return }
+            switch state {
+            case .ready:
+                self.deadline?.cancel(); self.onSelected(index)
+                // This boundary forbids any subsequent backend retry.
+                self.established = true
+                self.client.send(content: Data("HTTP/1.1 200 Connection Established\r\n\r\n".utf8), completion: .contentProcessed { [weak self] error in
+                    guard let self = self, !self.closed else { return }
+                    if error != nil { self.close(); return }
+                    self.pump(self.client, to: connection); self.pump(connection, to: self.client)
+                })
+            case .failed, .cancelled:
+                if self.established { self.close() } else { self.failed(connection) }
+            default: break
+            }
+        }
+        connection.start(queue: queue)
+    }
+    private func failed(_ connection: NWConnection) {
+        guard !closed, upstream === connection, !established else { return }
+        deadline?.cancel(); deadline = nil; upstream = nil
+        connection.stateUpdateHandler = nil; connection.cancel(); connect()
+    }
+    private func pump(_ source: NWConnection, to destination: NWConnection) {
+        source.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, complete, error in
+            guard let self = self, !self.closed else { return }
+            if let data = data, !data.isEmpty {
+                destination.send(content: data, completion: .contentProcessed { [weak self] sendError in
+                    guard let self = self, !self.closed else { return }
+                    if complete || error != nil || sendError != nil { self.close() }
+                    else { self.pump(source, to: destination) }
+                })
+            } else if complete || error != nil { self.close() }
+            else { self.pump(source, to: destination) }
+        }
+    }
+    private func reject(_ code: Int) {
+        guard !closed else { return }
+        client.send(content: Data("HTTP/1.1 \(code) Rejected\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8), completion: .contentProcessed { [weak self] _ in self?.close() })
+    }
+    func close() {
+        guard !closed else { return }; closed = true; deadline?.cancel(); deadline = nil
+        client.stateUpdateHandler = nil; upstream?.stateUpdateHandler = nil
+        client.cancel(); upstream?.cancel(); upstream = nil
+        let done = onClose; onClose = nil; done?()
+    }
+}
