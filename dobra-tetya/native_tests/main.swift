@@ -70,3 +70,10 @@ let proxyConfig = URLSessionConfiguration.ephemeral
 NativeGatewayTunnel.configure(proxyConfig, port: 34567)
 check(proxyConfig.connectionProxyDictionary?["HTTPSPort"] as? Int == 34567, "native HTTPS same transport")
 print("Gateway header/native configuration checks passed")
+
+check(PageRecoveryPolicy.ignoreLateFailure(usable:true,loading:false),"late resource error cannot cover a ready form")
+check(!PageRecoveryPolicy.ignoreLateFailure(usable:true,loading:true),"new main navigation error remains visible")
+check(PageRecoveryPolicy.canRetry(initial:true,usable:false,method:"GET"),"initial GET recovers")
+check(!PageRecoveryPolicy.canRetry(initial:true,usable:false,method:"POST"),"never replay POST")
+check(!PageRecoveryPolicy.canRetry(initial:false,usable:true,method:"GET"),"never reload an open form")
+print("Page recovery policy checks passed")

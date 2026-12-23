@@ -41,6 +41,10 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     private var started = false
     private var switched = false
     private var initialNavigation = true
+    private var usableDocument = false
+    private var lastMainMethod = "GET"
+    private var recoveryTask: DispatchWorkItem?
+    private var recoveryAttempt = 0
     private var generation = 0
     private var pendingExternalNavigation: URL?
     private var backgroundConsentUID: Int?
@@ -77,13 +81,13 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
         channel = FlutterMethodChannel(name: "ru.tyotya.ios/webview/\(id)", binaryMessenger: messenger)
         relay = ScriptRelay()
         let config = WKWebViewConfiguration()
-        config.applicationNameForUserAgent = "DobraTetyaIOS/1.1.44"
+        config.applicationNameForUserAgent = "DobraTetyaIOS/1.1.66"
         config.websiteDataStore = .default() // persistent WK cookie jar; no copying credentials into preferences.
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
         config.allowsInlineMediaPlayback = true
         if let path = Bundle.main.path(forResource: "bridge", ofType: "js"),
            let template = try? String(contentsOfFile: path, encoding: .utf8) {
-            let version = (args?["version"] as? String ?? "1.1.44")
+            let version = (args?["version"] as? String ?? "1.1.66")
             // Version originates from the app, never remote input.
             let safeVersion = version.filter { $0.isNumber || $0 == "." }
             config.userContentController.addUserScript(WKUserScript(
@@ -150,6 +154,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     }
 
     deinit {
+        recoveryTask?.cancel()
         if let observer = backgroundObserver { NotificationCenter.default.removeObserver(observer) }
         if let observer = foregroundObserver { NotificationCenter.default.removeObserver(observer) }
         policyTimer?.invalidate()
@@ -163,7 +168,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     #if DEBUG
     var dartStartedNativeViewForTests: Bool { started && web.window != nil }
     func showNativeSettingsForTests() { showNativeSettings() }
-    func showNetworkFailureForTests() { fail(NSError(domain:NSURLErrorDomain,code:NSURLErrorNotConnectedToInternet)) }
+    func showNetworkFailureForTests() { loading=true; fail(NSError(domain:NSURLErrorDomain,code:NSURLErrorNotConnectedToInternet)) }
     func retryNetworkForTests() { switched=false; initialNavigation=true; load(OriginPolicy.primary) }
     #endif
 
@@ -202,6 +207,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        recoveryTask?.cancel(); recoveryTask=nil; recoveryAttempt=0; usableDocument=true
         initialNavigation = false; loading = false; failed = false; state(); startPolicyLoop()
     }
 
@@ -213,6 +219,7 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
 
     private func fail(_ error: Error) {
         guard (error as NSError).code != NSURLErrorCancelled else { return }
+        guard !PageRecoveryPolicy.ignoreLateFailure(usable:usableDocument,loading:loading) else { return }
         stopLocation()
         let code = (error as NSError).code
         // Fail over only the initial GET on connectivity errors, never replay form submissions.
@@ -221,6 +228,15 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
             switched = true; load(OriginPolicy.fallback); return
         }
         loading = false; failed = true; state()
+        if PageRecoveryPolicy.canRetry(initial:initialNavigation,usable:usableDocument,method:lastMainMethod),
+           [NSURLErrorCannotConnectToHost,NSURLErrorCannotFindHost,NSURLErrorTimedOut,NSURLErrorNetworkConnectionLost,NSURLErrorNotConnectedToInternet].contains(code) {
+            recoveryTask?.cancel(); recoveryAttempt += 1
+            let task=DispatchWorkItem { [weak self] in
+                guard let self=self, PageRecoveryPolicy.canRetry(initial:self.initialNavigation,usable:self.usableDocument,method:self.lastMainMethod) else { return }
+                self.switched=false;self.load(OriginPolicy.primary)
+            }
+            recoveryTask=task;DispatchQueue.main.asyncAfter(deadline:.now()+min(30,Double(recoveryAttempt)*5),execute:task)
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
@@ -246,7 +262,8 @@ final class WorkspaceView: NSObject, FlutterPlatformView, WKNavigationDelegate, 
            url.scheme?.lowercased() == "https" {
             decisionHandler(.allow); return
         }
-        if navigationAction.request.httpMethod != "GET" { initialNavigation = false }
+        if navigationAction.targetFrame?.isMainFrame != false { lastMainMethod=navigationAction.request.httpMethod ?? "GET" }
+        if navigationAction.request.httpMethod != "GET" { initialNavigation = false;recoveryTask?.cancel() }
         if OriginPolicy.trusted(url) {
             if navigationAction.targetFrame?.isMainFrame != false && OriginPolicy.isLogout(url) {
                 stopLocation(); PushHub.shared.logout(); backgroundConsentUID = nil; pendingLocationAction = nil

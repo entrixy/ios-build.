@@ -1,3 +1,5 @@
+import 'connection_recovery.dart';
+import 'web_page_frame.dart';
 import 'child_account.dart';
 import 'dart:async';
 import 'dart:io';
@@ -7,7 +9,7 @@ import 'app_presentation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-const appVersion = '1.1.44';
+const appVersion = '1.1.66';
 const backgroundColor = Color(0xFFFBE6E3);
 const accentColor = Color(0xFFF18E90);
 
@@ -21,15 +23,15 @@ class DobraTetya extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Добрая Тётя',
-    debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: accentColor),
-      scaffoldBackgroundColor: backgroundColor,
-      useMaterial3: true,
-    ),
-    home: const NannyWorkspace(),
-  );
+        title: 'Добрая Тётя',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: accentColor),
+          scaffoldBackgroundColor: backgroundColor,
+          useMaterial3: true,
+        ),
+        home: const NannyWorkspace(),
+      );
 }
 
 class NannyWorkspace extends StatefulWidget {
@@ -41,7 +43,7 @@ class NannyWorkspace extends StatefulWidget {
 
 class _NannyWorkspaceState extends State<NannyWorkspace> {
   MethodChannel? _channel;
-  final _childClient=ChildAccountClient();
+  final _childClient = ChildAccountClient();
   bool _loading = true;
   bool _error = false;
   bool _canGoBack = false;
@@ -56,7 +58,10 @@ class _NannyWorkspaceState extends State<NannyWorkspace> {
     _channel = channel;
     channel.setMethodCallHandler((call) async {
       if (!mounted) return null;
-      if (call.method == 'childRequest') { return _childClient.request(Map<String,dynamic>.from(call.arguments as Map)); }
+      if (call.method == 'childRequest') {
+        return _childClient
+            .request(Map<String, dynamic>.from(call.arguments as Map));
+      }
       if (call.method == 'state') {
         final state = Map<String, dynamic>.from(call.arguments as Map);
         _loadingTimer?.cancel();
@@ -67,11 +72,7 @@ class _NannyWorkspaceState extends State<NannyWorkspace> {
           _canGoBack = state['canGoBack'] == true;
           _showLoading = _loading && _initial;
         });
-        if (_loading && !_initial) {
-          _loadingTimer = Timer(const Duration(milliseconds: 200), () {
-            if (mounted && _loading) setState(() => _showLoading = true);
-          });
-        }
+        // Internal AJAX navigation keeps the usable page visible.
       }
     });
     // Native view waits until the event listener exists (no initial-event race).
@@ -80,9 +81,11 @@ class _NannyWorkspaceState extends State<NannyWorkspace> {
   }
 
   Future<void> _startWorkspace(MethodChannel channel) async {
-    bool child=true;
-    try { child=await _childClient.hasCredential(); } catch (_) {}
-    if(mounted)await channel.invokeMethod<void>('start',{'child':child});
+    bool child = true;
+    try {
+      child = await _childClient.hasCredential();
+    } catch (_) {}
+    if (mounted) await channel.invokeMethod<void>('start', {'child': child});
   }
 
   Future<void> _loadPresentation(MethodChannel channel) async {
@@ -110,115 +113,87 @@ class _NannyWorkspaceState extends State<NannyWorkspace> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_canGoBack,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) _channel?.invokeMethod<void>('back');
-    },
-    child: Scaffold(
-      body: SafeArea(
-        child: Stack(
-          children: [
-            UiKitView(
-              viewType: 'ru.tyotya.ios/workspace',
-              onPlatformViewCreated: _created,
-              creationParams: const {'version': appVersion},
-              creationParamsCodec: const StandardMessageCodec(),
-            ),
-            if (_showLoading || _error)
-              Positioned.fill(
-                child: ColoredBox(
-                  color: _error
-                      ? backgroundColor
-                      : Color(
-                          _presentation?.color(_initial) ??
-                              backgroundColor.toARGB32(),
-                        ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) => SingleChildScrollView(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
-                        child: Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(32),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (!_error &&
-                                    _presentation?.validAt(DateTime.now()) ==
-                                        true &&
-                                    _presentation?.image(
+        canPop: !_canGoBack,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _channel?.invokeMethod<void>('back');
+        },
+        child: Scaffold(
+          body: SafeArea(
+            child: WebPageFrame(
+              content: UiKitView(
+                key: const ValueKey('persistent-ios-workspace'),
+                viewType: 'ru.tyotya.ios/workspace',
+                onPlatformViewCreated: _created,
+                creationParams: const {'version': appVersion},
+                creationParamsCodec: const StandardMessageCodec(),
+              ),
+              loading: _showLoading && !_error
+                  ? ColoredBox(
+                      color: Color(_presentation?.color(_initial) ??
+                          backgroundColor.toARGB32()),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
+                            ),
+                            child: Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(32),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (!_error &&
+                                        _presentation
+                                                ?.validAt(DateTime.now()) ==
+                                            true &&
+                                        _presentation?.image(
+                                              _initial,
+                                              MediaQuery.orientationOf(
+                                                      context) ==
+                                                  Orientation.landscape,
+                                            ) !=
+                                            null)
+                                      Image.memory(
+                                        _presentation!.image(
                                           _initial,
                                           MediaQuery.orientationOf(context) ==
                                               Orientation.landscape,
-                                        ) !=
-                                        null)
-                                  Image.memory(
-                                    _presentation!.image(
-                                      _initial,
-                                      MediaQuery.orientationOf(context) ==
-                                          Orientation.landscape,
-                                    )!,
-                                    fit: BoxFit.contain,
-                                    height: constraints.maxHeight * 0.55,
-                                    cacheWidth: 1440,
-                                    errorBuilder: (_, _, _) => Image.asset(
-                                      'assets/logo.png',
-                                      height: 72,
+                                        )!,
+                                        fit: BoxFit.contain,
+                                        height: constraints.maxHeight * 0.55,
+                                        cacheWidth: 1440,
+                                        errorBuilder: (_, _, _) => Image.asset(
+                                          'assets/logo.png',
+                                          height: 72,
+                                        ),
+                                      )
+                                    else
+                                      Image.asset('assets/logo.png',
+                                          height: 72),
+                                    const SizedBox(height: 32),
+                                    const CircularProgressIndicator(
+                                        color: accentColor),
+                                    const SizedBox(height: 24),
+                                    const Text(
+                                      'v$appVersion',
+                                      style: TextStyle(color: Colors.grey),
                                     ),
-                                  )
-                                else
-                                  Image.asset('assets/logo.png', height: 72),
-                                const SizedBox(height: 32),
-                                if (_loading)
-                                  const CircularProgressIndicator(
-                                    color: accentColor,
-                                  )
-                                else ...[
-                                  const Icon(
-                                    Icons.wifi_off,
-                                    size: 48,
-                                    color: accentColor,
-                                  ),
-                                  const SizedBox(height: 16),
-                                  const Text(
-                                    'Не удалось загрузить страницу',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 8),
-                                  const Text(
-                                    'Проверьте подключение и попробуйте снова',
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  const SizedBox(height: 24),
-                                  FilledButton(
-                                    onPressed: () =>
-                                        _channel?.invokeMethod<void>('retry'),
-                                    child: const Text('Повторить'),
-                                  ),
-                                ],
-                                const SizedBox(height: 24),
-                                const Text(
-                                  'v$appVersion',
-                                  style: TextStyle(color: Colors.grey),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+                    )
+                  : null,
+              error: _error
+                  ? ConnectionRecovery(version: appVersion, compact: !_initial)
+                  : null,
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 }

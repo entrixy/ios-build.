@@ -321,3 +321,9 @@ private final class GatewayStream {
         let done = onClose; onClose = nil; done?()
     }
 }
+
+// Startup-only retry. A ready page and mutating requests are never replayed.
+enum PageRecoveryPolicy {
+    static func ignoreLateFailure(usable: Bool, loading: Bool) -> Bool { usable && !loading }
+    static func canRetry(initial: Bool, usable: Bool, method: String) -> Bool { initial && !usable && method == "GET" }
+}

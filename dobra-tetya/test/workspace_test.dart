@@ -61,12 +61,12 @@ void main() {
     await tester.pump();
     expect(methods, ['start']);
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('v1.1.44'), findsOneWidget);
+    expect(find.text('v$appVersion'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets(
-    'Failure offers retry, success removes overlay without recreating WK view',
+    'Recovery keeps WK view and form, has no retry action or technical timeout',
     (tester) async {
       await tester.pumpWidget(const DobraTetya());
       await tester.pump();
@@ -76,10 +76,11 @@ void main() {
         'error': true,
         'canGoBack': false,
       });
-      expect(find.text('Не удалось загрузить страницу'), findsOneWidget);
-      expect(find.byType(CircularProgressIndicator), findsNothing);
-      await tester.tap(find.text('Повторить'));
-      expect(methods, ['start', 'retry']);
+      expect(find.textContaining('Связь с сервером потерялась.'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Повторить'), findsNothing);
+      expect(find.text('Версия $appVersion'), findsOneWidget);
+      expect(methods, ['start']);
       await state(tester, {
         'loading': false,
         'error': false,
@@ -109,7 +110,7 @@ void main() {
     expect(find.byType(UiKitView), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
-  testWidgets('Retry remains reachable in landscape with large system text', (
+  testWidgets('Recovery stays usable in landscape with large system text', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -122,10 +123,9 @@ void main() {
     await tester.pump();
     await state(tester, {'loading': false, 'error': true, 'canGoBack': false});
     expect(tester.takeException(), isNull);
-    await tester.ensureVisible(find.text('Повторить'));
-    await tester.pump();
-    await tester.tap(find.text('Повторить'));
-    expect(methods.last, 'retry');
+    expect(find.text('Повторить'), findsNothing);
+    expect(find.byType(UiKitView), findsOneWidget);
+    expect(methods, ['start']);
     await tester.pumpWidget(const SizedBox());
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }
