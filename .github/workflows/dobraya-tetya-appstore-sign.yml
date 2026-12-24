@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 77869a209493f69e8fcbeb8e51f5d727133f7d59
+          ref: 2be1525bced04d9b698e861d90fd2c6394df7c55
       - name: Install exact Flutter
         shell: bash
         run: |
