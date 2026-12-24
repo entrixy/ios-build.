@@ -461,3 +461,8 @@ Build repository entrixy/ios-build., isolated codex/dobraya-tetya-ios-49 branch,
 commit8bf99f59a558ac78e992cc20a7f7404dfa36cd72. Main Entrixy source/workflow
 preserved. Sources under dobra-tetya/, dedicated workflow, existing main-only
 Entrixy workflow does not trigger. Run47090831993 queued, no native result yet.
+
+
+## Release configuration-only fix — 24 December 2026
+
+Owner confirmed Team CP46V8S2XP, original Bundle ID ru.tyotya.nanny.ios, ASC app6851652438 and matching Distribution profile/certificate. Config-only Flutter preparation now passes --no-codesign so it does not attempt automatic signing before manual Distribution archive. Subsequent xcodebuild archive/export, profile checks and codesign verification remain unchanged. No signed build, upload or App Review is authorized for this change. Source-check CI must pass before updating the distribution workflow pinned SHA. Secrets already exist in protected ios-release; IOS_SIGNING_ENABLED and IOS_UPLOAD_TO_APPLE remain false. Exact-SHA CI result is recorded in the task audit rather than inferred from this source change.

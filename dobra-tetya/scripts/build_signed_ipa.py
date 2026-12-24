@@ -128,7 +128,7 @@ def main():
                 shutil.copyfile(mobile, profile_path)
                 installed_profile = True
             env = dict(os.environ, DT_FIREBASE_PLIST=str(firebase))
-            run(['flutter', 'build', 'ios', '--release', '--config-only', '--build-number', args.build_number], env=env)
+            run(['flutter', 'build', 'ios', '--release', '--config-only', '--no-codesign', '--build-number', args.build_number], env=env)
             archive = Path('build/ios/archive/Runner.xcarchive').resolve()
             if archive.exists():
                 raise RuntimeError('Existing archive must be removed deliberately before a new release')
