@@ -132,12 +132,14 @@ def main():
             archive = Path('build/ios/archive/Runner.xcarchive').resolve()
             if archive.exists():
                 raise RuntimeError('Existing archive must be removed deliberately before a new release')
+            # Only Runner/Release consumes these custom settings. Standard global
+            # signing overrides would also provision Swift Package dependency targets.
             run(['xcodebuild', '-workspace', 'ios/Runner.xcworkspace', '-scheme', 'Runner',
                  '-configuration', 'Release', '-destination', 'generic/platform=iOS',
-                 '-archivePath', str(archive), 'DEVELOPMENT_TEAM=' + team,
-                 'CODE_SIGN_STYLE=Manual', 'CODE_SIGN_IDENTITY=' + found[0],
-                 'PROVISIONING_PROFILE_SPECIFIER=' + uuid,
-                 'OTHER_CODE_SIGN_FLAGS=--keychain ' + str(signing), 'archive'], env=env)
+                 '-archivePath', str(archive), 'DT_RUNNER_TEAM=' + team,
+                 'DT_RUNNER_SIGN_STYLE=Manual', 'DT_RUNNER_SIGN_IDENTITY=' + found[0],
+                 'DT_RUNNER_PROFILE=' + uuid,
+                 'DT_RUNNER_SIGN_FLAGS=--keychain ' + str(signing), 'archive'], env=env)
             app = archive / 'Products/Applications/Runner.app'
             run(['codesign', '--verify', '--deep', '--strict', str(app)], capture=True)
             signed_entitlements = plistlib.loads(run(

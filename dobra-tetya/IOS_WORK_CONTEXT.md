@@ -466,3 +466,13 @@ Entrixy workflow does not trigger. Run47090831993 queued, no native result yet.
 ## Release configuration-only fix — 24 December 2026
 
 Owner confirmed Team CP46V8S2XP, original Bundle ID ru.tyotya.nanny.ios, ASC app6851652438 and matching Distribution profile/certificate. Config-only Flutter preparation now passes --no-codesign so it does not attempt automatic signing before manual Distribution archive. Subsequent xcodebuild archive/export, profile checks and codesign verification remain unchanged. No signed build, upload or App Review is authorized for this change. Source-check CI must pass before updating the distribution workflow pinned SHA. Secrets already exist in protected ios-release; IOS_SIGNING_ENABLED and IOS_UPLOAD_TO_APPLE remain false. Exact-SHA CI result is recorded in the task audit rather than inferred from this source change.
+
+## Runner-only Distribution signing — 25 December 2026
+
+Archive arguments now use DT_RUNNER_* inputs, consumed only by the Runner target's
+Release configuration. No global provisioning profile, signing style, identity,
+team or signing flags are passed to Swift Package targets. Runner defaults retain
+automatic development signing outside the distribution script. Distribution
+certificate/profile matching, production APNs validation, signed archive checks,
+manual export and config-only Flutter --no-codesign are unchanged. Signing and
+upload remain disabled; unsigned CI does not prove a signed IPA was produced.

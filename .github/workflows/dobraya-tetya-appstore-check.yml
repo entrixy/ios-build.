@@ -42,12 +42,15 @@ jobs:
           python3 test/config_preparation_test.py
           python3 test/sideload_config_test.py
           python3 test/release_preflight_test.py
+          python3 test/signing_scope_test.py
           mkdir -p .local-checks
           swiftc ios/Runner/Native/OriginPolicy.swift native_tests/main.swift -o .local-checks/origin-tests
           .local-checks/origin-tests
       - name: Compile simulator sources without publication
         shell: bash
         run: flutter build ios --simulator --debug
+      - name: Verify resolved Runner Release signing scope
+        run: python3 test/signing_scope_test.py --check-xcode
       - name: Save check evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
