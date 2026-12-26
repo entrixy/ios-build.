@@ -1,0 +1,103 @@
+name: Build7 UI erasure confirmation with real list scrolling
+on:
+  push:
+    branches: [ci/access-erasure-ui-scroll-20261226]
+permissions:
+  contents: read
+jobs:
+  build-tests:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify unchanged app and scroll-only test changes
+        run: |
+          set -euo pipefail
+          mkdir -p .local-checks/ci .local-checks/inputs
+          git fetch --no-tags --depth=1 origin fb173198a591e386a3de41a95461c70a44d3c5c3
+          git diff --exit-code fb173198a591e386a3de41a95461c70a44d3c5c3 HEAD -- App Sources Widget WidgetShared WidgetResources WidgetAssets.xcassets project.yml Package.swift Package.resolved 'scripts/*.entitlements'
+          python3 - <<'PY'
+          import json,subprocess,pathlib,os
+          path='Tests/EntrixyUITests/NavigationUITests.swift'
+          old=subprocess.check_output(['git','show','fb173198a591e386a3de41a95461c70a44d3c5c3:'+path],text=True)
+          new=pathlib.Path(path).read_text()
+          start=new.index('    func testServerDeletionRequiresConfirmationAndKeepsWebsiteAccountOutOfScope()')
+          end=new.index('    func testEntryLockSettings',start)
+          chunk=new[start:end].replace('        bringIntoView(open,in:app)\n','').replace('        bringIntoView(app.switches["access-erasure-cascade"],in:app)\n','').replace(';bringIntoView(app.switches["access-erasure-cascade"],in:app);',';')
+          assert new[:start]+chunk+new[end:]==old,'Unexpected test change; assertions must remain exact'
+          report={'application_source_reference':'fb173198a591e386a3de41a95461c70a44d3c5c3','native_application_reference':'73f232c6639a84222ff769f734ac296468d30193','native_test_commit':'dc1128e78234a5bf3a5d2ad57c651e9898c54001','ci_test_commit':os.environ['GITHUB_SHA'],'app_unchanged':True,'test_assertions_unchanged':True,'change':'scroll the real list before opening erasure and before tapping its confirmation switch','version':'0.1.2','build':7}
+          pathlib.Path('.local-checks/ci/source-equivalence.json').write_text(json.dumps(report,indent=2)+'\n')
+          print(json.dumps(report))
+          PY
+      - name: Compile corrected Debug test products
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version | tee .local-checks/ci/toolchain.log
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project Entrixy.xcodeproj -scheme EntrixyTests -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -clonedSourcePackagesDirPath .local-checks/SourcePackages -derivedDataPath .local-checks/DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build-for-testing > .local-checks/ci/build-tests.log 2>&1
+          ditto -c -k --sequesterRsrc --keepParent .local-checks/DerivedData/Build/Products .local-checks/inputs/scroll-test-products.zip
+          git rev-parse HEAD > .local-checks/inputs/source-sha.txt
+          (cd .local-checks/inputs && shasum -a 256 scroll-test-products.zip > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build7-scroll-ui-simulator-products
+          path: .local-checks/inputs/
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build7-scroll-ui-compilation-evidence
+          path: .local-checks/ci/
+          retention-days: 30
+  verify:
+    needs: build-tests
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: build7-scroll-ui-simulator-products
+          path: .local-checks/inputs/
+      - name: Verify exact test products
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          mkdir -p .local-checks/ci .local-checks/DerivedData/Build
+          test "$(cat .local-checks/inputs/source-sha.txt)" = "$GITHUB_SHA"
+          (cd .local-checks/inputs && shasum -a 256 -c SHA256SUMS)
+          ditto -x -k .local-checks/inputs/scroll-test-products.zip .local-checks/DerivedData/Build
+          codesign --verify --deep --strict .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app
+      - name: Prepare and open the owned simulator
+        run: |
+          set -euo pipefail
+          python3 scripts/prepare_review_simulator.py 2>&1 | tee .local-checks/ci/prepare.log
+          python3 - <<'PY'
+          import json,subprocess,os
+          assert os.environ.get('GITHUB_ACTIONS')=='true'
+          report=json.load(open('.local-checks/ci/prepared-device.json'))
+          subprocess.run(['open','-a','Simulator','--args','-CurrentDeviceUDID',report['device']],check=True,timeout=30)
+          PY
+      - name: Verify both erasure confirmation paths through real controls
+        run: |
+          set -euo pipefail
+          python3 scripts/test_simulator.py --use-built-tests --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device --test EntrixyUITests/NavigationUITests/testServerDeletionRequiresConfirmationAndKeepsWebsiteAccountOutOfScope --test EntrixyUITests/NavigationUITests/testGuestServerWithdrawalHasItsOwnConfirmationWithoutOwnerRegistration 2>&1 | tee .local-checks/ci/erasure-tests.log
+      - name: Clean up only the owned simulator
+        if: always()
+        run: python3 scripts/prepare_review_simulator.py --cleanup 2>&1 | tee .local-checks/ci/cleanup.log
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build7-scroll-ui-runtime-evidence
+          path: |
+            .local-checks/ci/
+            .local-checks/TestResults/
+          retention-days: 30

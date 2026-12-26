@@ -1437,6 +1437,7 @@ final class NavigationUITests: XCTestCase {
     func testServerDeletionRequiresConfirmationAndKeepsWebsiteAccountOutOfScope() {
         let app=launch("data-deletion")
         let open=app.buttons["data-deletion-settings"]
+        bringIntoView(open,in:app)
         XCTAssertTrue(open.waitForExistence(timeout:10));open.tap()
         let server=app.buttons["access-erasure-device-controller.invalid"]
         XCTAssertTrue(server.waitForExistence(timeout:10));server.tap()
@@ -1444,6 +1445,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout:10));XCTAssertFalse(submit.isEnabled)
         XCTAssertFalse(app.secureTextFields["data-deletion-password"].exists)
         bringIntoView(field,in:app);field.tap();field.typeText("DELETE\n");XCTAssertFalse(submit.isEnabled)
+        bringIntoView(app.switches["access-erasure-cascade"],in:app)
         tapSwitchControl(nativeSwitch(app.switches["access-erasure-cascade"]),in:app)
         XCTAssertTrue(submit.isEnabled);bringIntoView(submit,in:app);submit.tap()
         XCTAssertTrue(app.staticTexts["access-erasure-status"].waitForExistence(timeout:10))
@@ -1452,12 +1454,13 @@ final class NavigationUITests: XCTestCase {
     func testGuestServerWithdrawalHasItsOwnConfirmationWithoutOwnerRegistration() {
         let app=launch("guest-erasure")
         let open=app.buttons["data-deletion-settings"]
+        bringIntoView(open,in:app)
         XCTAssertTrue(open.waitForExistence(timeout:10));open.tap()
         let guest=app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","access-erasure-guest-")).firstMatch
         XCTAssertTrue(guest.waitForExistence(timeout:10));guest.tap()
         let field=app.textFields["access-erasure-confirmation"],submit=app.buttons["access-erasure-execute"]
         XCTAssertTrue(field.waitForExistence(timeout:10));XCTAssertFalse(submit.isEnabled)
-        bringIntoView(field,in:app);field.tap();field.typeText("DELETE\n");tapSwitchControl(nativeSwitch(app.switches["access-erasure-cascade"]),in:app);bringIntoView(submit,in:app);submit.tap()
+        bringIntoView(field,in:app);field.tap();field.typeText("DELETE\n");bringIntoView(app.switches["access-erasure-cascade"],in:app);tapSwitchControl(nativeSwitch(app.switches["access-erasure-cascade"]),in:app);bringIntoView(submit,in:app);submit.tap()
         XCTAssertTrue(app.staticTexts["access-erasure-status"].waitForExistence(timeout:10))
     }
 
