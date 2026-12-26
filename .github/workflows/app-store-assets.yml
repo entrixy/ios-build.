@@ -25,6 +25,9 @@ jobs:
           brew install xcodegen
           xcodegen generate
           xcodebuild -project Entrixy.xcodeproj -scheme Entrixy -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -clonedSourcePackagesDirPath .local-checks/SourcePackages -derivedDataPath .local-checks/DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build > .local-checks/ci/app-store-build.log 2>&1
+      - name: Compile screenshot text checker before simulator boot
+        timeout-minutes: 10
+        run: xcrun swiftc scripts/verify_capture_text.swift -o .local-checks/verify-capture-text
       - name: Prepare simulator after compilation
         run: python3 scripts/prepare_review_simulator.py
       - name: Capture original iPhone product screenshots

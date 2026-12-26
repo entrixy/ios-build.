@@ -8,7 +8,7 @@ prepared=ROOT/'.local-checks/ci/prepared-device.json';meta=json.loads(prepared.r
 output=ROOT/'.local-checks/ci/app-store-assets'
 if output.exists():raise RuntimeError('Refusing to overwrite screenshots')
 output.mkdir(parents=True)
-run('xcrun','swiftc',str(ROOT/'scripts/verify_capture_text.swift'),'-o',str(TEXT_TOOL),timeout=120)
+if not TEXT_TOOL.is_file():raise RuntimeError('Compile OCR helper before booting the simulator')
 captures=[]
 def save_manifest(complete=False):
  (output/'manifest.json').write_text(json.dumps({'source_sha':os.environ.get('GITHUB_SHA'),'application_native_sha':'d4210bb674a97530aed6785e4dc83b17c3d75d3b','runtime':meta['runtime'],'captures':captures,'complete':complete,'expected_count':56,'full_test_suite_rerun':False,'signed_release':False},indent=2)+'\n')
