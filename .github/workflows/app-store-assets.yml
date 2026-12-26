@@ -1,35 +1,81 @@
-name: App Store preparation - screenshots only
+name: App Store preparation - original screenshots
 on:
   push:
     branches: [ci/app-store-assets-localized-20261226]
 permissions:
   contents: read
 jobs:
-  screenshots:
+  build-capture-inputs:
     runs-on: macos-15-intel
-    timeout-minutes: 90
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-      - name: Toolchain and simulator
+      - name: Select toolchain
         run: |
           set -euo pipefail
           if test -d /Applications/Xcode_26.3.app; then sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer; fi
-          mkdir -p .local-checks/ci
+          mkdir -p .local-checks/ci .local-checks/capture-inputs
           xcodebuild -version | tee .local-checks/ci/toolchain.log
-      - name: Generate project and build current app for simulator
+      - name: Build current simulator application
         run: |
           set -euo pipefail
           brew install xcodegen
           xcodegen generate
           xcodebuild -project Entrixy.xcodeproj -scheme Entrixy -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -clonedSourcePackagesDirPath .local-checks/SourcePackages -derivedDataPath .local-checks/DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build > .local-checks/ci/app-store-build.log 2>&1
-      - name: Compile screenshot text checker before simulator boot
+      - name: Compile OCR and package exact inputs
         timeout-minutes: 10
-        run: xcrun swiftc scripts/verify_capture_text.swift -o .local-checks/verify-capture-text
-      - name: Prepare simulator after compilation
-        run: python3 scripts/prepare_review_simulator.py
+        run: |
+          set -euo pipefail
+          xcrun swiftc scripts/verify_capture_text.swift -o .local-checks/capture-inputs/verify-capture-text
+          ditto -c -k --sequesterRsrc --keepParent .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app .local-checks/capture-inputs/Entrixy-SIMULATOR-CAPTURE-ONLY.zip
+          git rev-parse HEAD > .local-checks/capture-inputs/source-sha.txt
+          cd .local-checks/capture-inputs
+          shasum -a 256 Entrixy-SIMULATOR-CAPTURE-ONLY.zip verify-capture-text > SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: entrixy-simulator-capture-inputs-not-store-release
+          path: .local-checks/capture-inputs/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Retain build evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: entrixy-app-store-build-logs
+          path: .local-checks/ci/*.log
+          retention-days: 30
+  screenshots:
+    needs: build-capture-inputs
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: entrixy-simulator-capture-inputs-not-store-release
+          path: .local-checks/capture-inputs/
+      - name: Verify and restore exact capture inputs on clean runner
+        run: |
+          set -euo pipefail
+          if test -d /Applications/Xcode_26.3.app; then sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer; fi
+          mkdir -p .local-checks/ci .local-checks/DerivedData/Build/Products/Debug-iphonesimulator
+          test "$(cat .local-checks/capture-inputs/source-sha.txt)" = "$GITHUB_SHA"
+          (cd .local-checks/capture-inputs && shasum -a 256 -c SHA256SUMS)
+          ditto -x -k .local-checks/capture-inputs/Entrixy-SIMULATOR-CAPTURE-ONLY.zip .local-checks/DerivedData/Build/Products/Debug-iphonesimulator
+          cp .local-checks/capture-inputs/verify-capture-text .local-checks/verify-capture-text
+          chmod +x .local-checks/verify-capture-text
+          codesign --verify --deep --strict .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app
+          xcodebuild -version | tee .local-checks/ci/toolchain.log
+      - name: Prepare simulator on clean runner
+        run: |
+          set -euo pipefail
+          python3 scripts/prepare_review_simulator.py 2>&1 | tee .local-checks/ci/simulator-prepare.log
       - name: Capture original iPhone product screenshots
         run: |
           set -euo pipefail
@@ -42,7 +88,7 @@ jobs:
           path: .local-checks/ci/app-store-assets/
           if-no-files-found: warn
           retention-days: 30
-      - name: Retain preparation logs
+      - name: Retain capture evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
