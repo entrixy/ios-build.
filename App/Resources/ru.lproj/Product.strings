@@ -354,8 +354,8 @@
 "device_qr_body" = "Вставьте этот код устройства в конфигуратор, одним полем. Внутри — публичный идентификатор, секрет проверки и адрес вашего сервера: конфигуратор возьмёт адрес сам, и контроллер подключится куда надо.";
 "device_qr_code" = "Код устройства";
 "device_qr_copied" = "Скопировано";
-"device_qr_key" = "Device Key";
-"device_qr_secret" = "Device Secret";
+"device_qr_key" = "Ключ устройства";
+"device_qr_secret" = "Секрет устройства";
 "device_qr_server_note" = "Контроллер подключится к %1$@";
 "device_qr_title" = "Устройство зарегистрировано";
 "dist_10" = "~10 м";
@@ -623,7 +623,7 @@
 "no_server_link" = "Нет связи с сервером";
 "notif_channel_confirm" = "Подтверждения вызовов";
 "notif_channel_events" = "Entrixy события";
-"notif_channel_host" = "Entrixy host";
+"notif_channel_host" = "Entrixy — владелец";
 "notif_host_text" = "Сервис ожидает команд";
 "notif_host_text_guest" = "Отслеживаю автоусловия и жду команд";
 "notif_host_text_owner" = "Объектов: %1$d · ключей выдано: %2$d";

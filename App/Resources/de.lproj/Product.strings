@@ -354,8 +354,8 @@
 "device_qr_body" = "Fügen Sie diesen Gerätecode als ein einziges Feld in den Konfigurator ein. Er enthält die öffentliche Kennung, das Prüfgeheimnis und die Adresse Ihres Servers: Der Konfigurator übernimmt die Adresse selbst, und der Controller verbindet sich richtig.";
 "device_qr_code" = "Gerätecode";
 "device_qr_copied" = "Kopiert";
-"device_qr_key" = "Device Key";
-"device_qr_secret" = "Device Secret";
+"device_qr_key" = "Geräteschlüssel";
+"device_qr_secret" = "Gerätegeheimnis";
 "device_qr_server_note" = "Der Controller verbindet sich mit %1$@";
 "device_qr_title" = "Gerät registriert";
 "dist_10" = "~10 m";
@@ -623,7 +623,7 @@
 "no_server_link" = "Keine Verbindung zum Server";
 "notif_channel_confirm" = "Anrufbestätigungen";
 "notif_channel_events" = "Entrixy Ereignisse";
-"notif_channel_host" = "Entrixy host";
+"notif_channel_host" = "Entrixy – Eigentümer";
 "notif_host_text" = "Der Dienst wartet auf Befehle";
 "notif_host_text_guest" = "Beobachte Auto-Bedingungen und warte auf Befehle";
 "notif_host_text_owner" = "Objekte: %1$d · Schlüssel vergeben: %2$d";
@@ -851,7 +851,7 @@
 "theme_light" = "Immer hell";
 "theme_section" = "Darstellung";
 "theme_system" = "Wie im Telefon";
-"third_party_licenses" = "Third-party licenses";
+"third_party_licenses" = "Lizenzen Dritter";
 "trigger_notif_confirm" = "Zum Bestätigen tippen";
 "trigger_notif_identity" = "Zum Bestätigen der Identität tippen";
 "trigger_notif_title" = "%1$@ öffnen?";
@@ -909,16 +909,16 @@
 "ios_backup_transfer" = "Übertragen";
 "ios_backup_check" = "Prüfen";
 
-"ios_server_save_failed" = "Could not save server settings. The previous settings were kept.";
-"ios_server_registration_uncertain" = "The registration result is unknown. Registration is blocked to preserve existing access.";
-"ios_server_account_uncertain" = "The account change is not confirmed. Refresh server data to check the result.";
-"ios_server_save_access" = "Save access";
-"ios_server_forget_body" = "Objects and issued keys on %1$@ will be removed from this iPhone. Server data and guest access remain. A backup is needed to restore the previous owner access. Received keys remain on this phone.";
-"ios_server_forget_busy" = "Finish the Bluetooth operation or object transfer between servers first.";
-"ios_server_ownership_lost" = "Owner access on this device is no longer valid. Restore it with an explicit access transfer.";
-"ios_server_loss_save_failed" = "Control of this server has stopped. This state could not be saved in protected storage.";
+"ios_server_save_failed" = "Die Servereinstellungen konnten nicht gespeichert werden. Die bisherigen Einstellungen wurden beibehalten.";
+"ios_server_registration_uncertain" = "Das Ergebnis der Registrierung ist unbekannt. Die Registrierung ist gesperrt, um bestehende Zugriffe zu erhalten.";
+"ios_server_account_uncertain" = "Die Kontoänderung ist nicht bestätigt. Aktualisieren Sie die Serverdaten, um das Ergebnis zu prüfen.";
+"ios_server_save_access" = "Zugriff speichern";
+"ios_server_forget_body" = "Objekte und ausgegebene Schlüssel auf %1$@ werden von diesem iPhone entfernt. Serverdaten und Gastzugriffe bleiben erhalten. Zum Wiederherstellen des bisherigen Eigentümerzugriffs ist eine Sicherung erforderlich. Empfangene Schlüssel bleiben auf diesem iPhone.";
+"ios_server_forget_busy" = "Beenden Sie zuerst den Bluetooth-Vorgang oder die Übertragung von Objekten zwischen Servern.";
+"ios_server_ownership_lost" = "Der Eigentümerzugriff auf diesem Gerät ist nicht mehr gültig. Stellen Sie ihn durch eine ausdrückliche Zugriffsübertragung wieder her.";
+"ios_server_loss_save_failed" = "Die Steuerung dieses Servers wurde beendet. Dieser Zustand konnte nicht im geschützten Speicher gespeichert werden.";
 
-"ios_backup_missing_sounds" = "Custom sounds without audio files in this backup: %1$d. These events will use default sounds; choose custom files in Settings → Sounds.";
+"ios_backup_missing_sounds" = "Benutzerdefinierte Töne ohne Audiodateien in dieser Sicherung: %1$d. Für diese Ereignisse werden Standardtöne verwendet. Wählen Sie eigene Dateien unter Einstellungen → Töne.";
 
 /* Protected server routing on iOS. */
 "ios_privacy_hint" = "Der Server sieht die Adresse des verwendeten Netzwerks. Markieren Sie Ihr WLAN zu Hause: Die Regel bleibt auf dem Telefon und wird im verschlüsselten Schlüssel an Gäste übertragen.";
@@ -1351,8 +1351,8 @@
 "ios_system_request_unknown_no_retry" = "Anfrageergebnis unbestätigt. Aktualisiere die Serverdaten; keine automatische Wiederholungsanfrage.";
 "ios_system_key_save_check_link" = "Schlüssel konnte nicht gespeichert werden. Prüfe, ob der vollständige Link kopiert wurde.";
 "ios_system_control" = "Steuern";
-"ios_system_server_online" = "Server online";
-"ios_system_controller_online" = "Controller online";
+"ios_system_server_online" = "Server verbunden";
+"ios_system_controller_online" = "Controller verbunden";
 "ios_system_owner_phone_online" = "Telefon des Besitzers online";
 "ios_system_key_remove_secure_failed" = "Schlüssel konnte nicht aus dem geschützten Speicher entfernt werden.";
 "ios_system_journal_clear_failed" = "Protokoll konnte nicht geleert werden.";
@@ -1369,7 +1369,7 @@
 "ios_system_toggle" = "Umschalten";
 "ios_system_ble_pass_not_saved" = "Kein geschützter Bluetooth-Zugang gespeichert. Aktualisiere den Schlüssel online.";
 "ios_system_object_wait_connection" = "Das Objekt ist derzeit nicht verfügbar. Warte auf Verbindung und Abschluss der laufenden Anfrage.";
-"ios_system_controller_offline_period" = "Controller offline.";
+"ios_system_controller_offline_period" = "Controller nicht verbunden.";
 "ios_system_owner_phone_offline_period" = "Telefon des Besitzers offline.";
 "ios_system_ble_pass_expired" = "Bluetooth-Zugang abgelaufen. Aktualisiere den Schlüssel online; eine Verlängerung benötigt die Erlaubnis des Besitzers.";
 "ios_system_object_rules_verification_failed" = "Geschützte Zugangsbedingungen des Objekts konnten nicht geprüft werden.";

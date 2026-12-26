@@ -354,8 +354,8 @@
 "device_qr_body" = "Cole este código do dispositivo no configurador, num único campo. Contém o identificador público, o segredo de verificação e o endereço do seu servidor: o configurador obtém o endereço sozinho e o controlador liga-se onde deve.";
 "device_qr_code" = "Código do dispositivo";
 "device_qr_copied" = "Copiado";
-"device_qr_key" = "Device Key";
-"device_qr_secret" = "Device Secret";
+"device_qr_key" = "Chave do dispositivo";
+"device_qr_secret" = "Segredo do dispositivo";
 "device_qr_server_note" = "O controlador vai se conectar a %1$@";
 "device_qr_title" = "Dispositivo registado";
 "dist_10" = "~10 m";
@@ -623,7 +623,7 @@
 "no_server_link" = "Sem ligação ao servidor";
 "notif_channel_confirm" = "Confirmações de chamadas";
 "notif_channel_events" = "Eventos do Entrixy";
-"notif_channel_host" = "Entrixy host";
+"notif_channel_host" = "Entrixy – proprietário";
 "notif_host_text" = "O serviço aguarda comandos";
 "notif_host_text_guest" = "A acompanhar as autocondições e a aguardar comandos";
 "notif_host_text_owner" = "Objetos: %1$d · chaves emitidas: %2$d";
@@ -851,7 +851,7 @@
 "theme_light" = "Sempre claro";
 "theme_section" = "Aparência";
 "theme_system" = "Como o telefone";
-"third_party_licenses" = "Third-party licenses";
+"third_party_licenses" = "Licenças de terceiros";
 "trigger_notif_confirm" = "Toque para confirmar";
 "trigger_notif_identity" = "Toque para confirmar a identidade";
 "trigger_notif_title" = "Abrir %1$@?";
@@ -909,16 +909,16 @@
 "ios_backup_transfer" = "Transferir";
 "ios_backup_check" = "Verificar";
 
-"ios_server_save_failed" = "Could not save server settings. The previous settings were kept.";
-"ios_server_registration_uncertain" = "The registration result is unknown. Registration is blocked to preserve existing access.";
-"ios_server_account_uncertain" = "The account change is not confirmed. Refresh server data to check the result.";
-"ios_server_save_access" = "Save access";
-"ios_server_forget_body" = "Objects and issued keys on %1$@ will be removed from this iPhone. Server data and guest access remain. A backup is needed to restore the previous owner access. Received keys remain on this phone.";
-"ios_server_forget_busy" = "Finish the Bluetooth operation or object transfer between servers first.";
-"ios_server_ownership_lost" = "Owner access on this device is no longer valid. Restore it with an explicit access transfer.";
-"ios_server_loss_save_failed" = "Control of this server has stopped. This state could not be saved in protected storage.";
+"ios_server_save_failed" = "Não foi possível guardar as definições do servidor. As definições anteriores foram mantidas.";
+"ios_server_registration_uncertain" = "O resultado do registo é desconhecido. O registo está bloqueado para preservar os acessos existentes.";
+"ios_server_account_uncertain" = "A alteração da conta não está confirmada. Atualize os dados do servidor para verificar o resultado.";
+"ios_server_save_access" = "Guardar acesso";
+"ios_server_forget_body" = "Os objetos e as chaves emitidas em %1$@ serão removidos deste iPhone. Os dados do servidor e os acessos dos convidados serão mantidos. É necessária uma cópia de segurança para restaurar o acesso anterior do proprietário. As chaves recebidas permanecem neste iPhone.";
+"ios_server_forget_busy" = "Termine primeiro a operação Bluetooth ou a transferência de objetos entre servidores.";
+"ios_server_ownership_lost" = "O acesso do proprietário neste dispositivo já não é válido. Restaure-o através de uma transferência explícita do acesso.";
+"ios_server_loss_save_failed" = "O controlo deste servidor foi interrompido. Não foi possível guardar este estado no armazenamento protegido.";
 
-"ios_backup_missing_sounds" = "Custom sounds without audio files in this backup: %1$d. These events will use default sounds; choose custom files in Settings → Sounds.";
+"ios_backup_missing_sounds" = "Sons personalizados sem ficheiros de áudio nesta cópia: %1$d. Estes eventos usarão os sons predefinidos; escolha os seus ficheiros em Definições → Sons.";
 
 /* Protected server routing on iOS. */
 "ios_privacy_hint" = "O servidor vê o endereço da rede de ligação. Marque a sua rede Wi-Fi doméstica: a regra fica no telefone e é transmitida aos convidados dentro da chave cifrada.";

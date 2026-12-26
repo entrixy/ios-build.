@@ -354,8 +354,8 @@
 "device_qr_body" = "Collez ce code d’appareil dans le configurateur, en un seul champ. Il contient l’identifiant public, le secret de vérification et l’adresse de votre serveur : le configurateur reprend l’adresse lui-même et le contrôleur se connecte au bon endroit.";
 "device_qr_code" = "Code de l'appareil";
 "device_qr_copied" = "Copié";
-"device_qr_key" = "Device Key";
-"device_qr_secret" = "Device Secret";
+"device_qr_key" = "Clé de l’appareil";
+"device_qr_secret" = "Secret de l’appareil";
 "device_qr_server_note" = "Le contrôleur se connectera à %1$@";
 "device_qr_title" = "Appareil enregistré";
 "dist_10" = "~10 m";
@@ -623,7 +623,7 @@
 "no_server_link" = "Pas de connexion au serveur";
 "notif_channel_confirm" = "Confirmations d'appels";
 "notif_channel_events" = "Événements Entrixy";
-"notif_channel_host" = "Hôte Entrixy";
+"notif_channel_host" = "Entrixy – propriétaire";
 "notif_host_text" = "Le service attend des commandes";
 "notif_host_text_guest" = "Je surveille les conditions auto et j'attends des commandes";
 "notif_host_text_owner" = "Objets : %1$d · clés émises : %2$d";
@@ -851,7 +851,7 @@
 "theme_light" = "Toujours clair";
 "theme_section" = "Apparence";
 "theme_system" = "Comme le téléphone";
-"third_party_licenses" = "Third-party licenses";
+"third_party_licenses" = "Licences tierces";
 "trigger_notif_confirm" = "Touchez pour confirmer";
 "trigger_notif_identity" = "Touchez pour confirmer votre identité";
 "trigger_notif_title" = "Ouvrir %1$@ ?";
@@ -909,16 +909,16 @@
 "ios_backup_transfer" = "Transférer";
 "ios_backup_check" = "Vérifier";
 
-"ios_server_save_failed" = "Could not save server settings. The previous settings were kept.";
-"ios_server_registration_uncertain" = "The registration result is unknown. Registration is blocked to preserve existing access.";
-"ios_server_account_uncertain" = "The account change is not confirmed. Refresh server data to check the result.";
-"ios_server_save_access" = "Save access";
-"ios_server_forget_body" = "Objects and issued keys on %1$@ will be removed from this iPhone. Server data and guest access remain. A backup is needed to restore the previous owner access. Received keys remain on this phone.";
-"ios_server_forget_busy" = "Finish the Bluetooth operation or object transfer between servers first.";
-"ios_server_ownership_lost" = "Owner access on this device is no longer valid. Restore it with an explicit access transfer.";
-"ios_server_loss_save_failed" = "Control of this server has stopped. This state could not be saved in protected storage.";
+"ios_server_save_failed" = "Impossible d’enregistrer les réglages du serveur. Les réglages précédents ont été conservés.";
+"ios_server_registration_uncertain" = "Le résultat de l’enregistrement est inconnu. L’enregistrement est bloqué afin de préserver les accès existants.";
+"ios_server_account_uncertain" = "Le changement de compte n’est pas confirmé. Actualisez les données du serveur pour vérifier le résultat.";
+"ios_server_save_access" = "Enregistrer l’accès";
+"ios_server_forget_body" = "Les objets et les clés émises sur %1$@ seront supprimés de cet iPhone. Les données du serveur et les accès des invités seront conservés. Une sauvegarde est nécessaire pour rétablir l’accès précédent du propriétaire. Les clés reçues restent sur cet iPhone.";
+"ios_server_forget_busy" = "Terminez d’abord l’opération Bluetooth ou le transfert d’objets entre serveurs.";
+"ios_server_ownership_lost" = "L’accès du propriétaire sur cet appareil n’est plus valide. Rétablissez-le par un transfert explicite de l’accès.";
+"ios_server_loss_save_failed" = "Le contrôle de ce serveur a été arrêté. Impossible d’enregistrer cet état dans le stockage protégé.";
 
-"ios_backup_missing_sounds" = "Custom sounds without audio files in this backup: %1$d. These events will use default sounds; choose custom files in Settings → Sounds.";
+"ios_backup_missing_sounds" = "Sons personnalisés sans fichiers audio dans cette sauvegarde : %1$d. Ces événements utiliseront les sons par défaut ; choisissez vos fichiers dans Réglages → Sons.";
 
 /* Protected server routing on iOS. */
 "ios_privacy_hint" = "Le serveur voit l’adresse du réseau utilisé. Marquez votre Wi-Fi domestique : la règle reste sur le téléphone et est transmise aux invités dans la clé chiffrée.";

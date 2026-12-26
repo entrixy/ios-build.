@@ -14,7 +14,9 @@ do {
     guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { exit(2) }
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
-    request.recognitionLanguages = ["ru-RU", "en-US"]
+    let captureLanguages = ["ru":"ru-RU", "en":"en-US", "de":"de-DE", "es":"es-ES", "fr":"fr-FR", "pt":"pt-PT", "zh":"zh-Hans"]
+    let language = captureLanguages[ProcessInfo.processInfo.environment["ENTRIXY_CAPTURE_LANG"] ?? "ru"] ?? "ru-RU"
+    request.recognitionLanguages = language == "en-US" ? [language] : [language, "en-US"]
     request.usesLanguageCorrection = false
     request.usesCPUOnly = true
     try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])

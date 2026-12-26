@@ -354,8 +354,8 @@
 "device_qr_body" = "将此设备代码作为一个字段粘贴到配置器中。其中包含公共标识、验证密钥和您的服务器地址：配置器会自动读取地址，控制器会连接到正确的位置。";
 "device_qr_code" = "设备代码";
 "device_qr_copied" = "已复制";
-"device_qr_key" = "Device Key";
-"device_qr_secret" = "Device Secret";
+"device_qr_key" = "设备密钥";
+"device_qr_secret" = "设备机密";
 "device_qr_server_note" = "控制器将连接到 %1$@";
 "device_qr_title" = "设备已注册";
 "dist_10" = "~10 米";
@@ -623,7 +623,7 @@
 "no_server_link" = "无法连接服务器";
 "notif_channel_confirm" = "呼叫确认";
 "notif_channel_events" = "Entrixy 事件";
-"notif_channel_host" = "Entrixy host";
+"notif_channel_host" = "Entrixy 所有者";
 "notif_host_text" = "服务正在等待命令";
 "notif_host_text_guest" = "正在跟踪自动条件并等待命令";
 "notif_host_text_owner" = "对象：%1$d · 已发放钥匙：%2$d";
@@ -806,12 +806,12 @@
 "snap_auth_basic" = "Basic";
 "snap_auth_basic_value" = "用户名:密码";
 "snap_auth_bearer" = "Bearer";
-"snap_auth_bearer_value" = "Token";
-"snap_auth_header" = "Header";
+"snap_auth_bearer_value" = "令牌";
+"snap_auth_header" = "请求头";
 "snap_auth_header_name" = "标头名称";
 "snap_auth_header_value" = "值";
 "snap_auth_none" = "无需授权";
-"snap_ct_jpeg" = "JPEG snapshot";
+"snap_ct_jpeg" = "JPEG 快照";
 "snap_ct_mjpeg" = "MJPEG 流";
 "snap_hint" = "显示对象附近摄像头的快照";
 "snap_interval" = "刷新间隔：%1$d 秒（0 — 仅在呼叫时）";
@@ -851,7 +851,7 @@
 "theme_light" = "始终浅色";
 "theme_section" = "外观";
 "theme_system" = "跟随手机";
-"third_party_licenses" = "Third-party licenses";
+"third_party_licenses" = "第三方许可";
 "trigger_notif_confirm" = "点击以确认";
 "trigger_notif_identity" = "点击以确认身份";
 "trigger_notif_title" = "打开 %1$@？";
@@ -909,16 +909,16 @@
 "ios_backup_transfer" = "迁移";
 "ios_backup_check" = "检查";
 
-"ios_server_save_failed" = "Could not save server settings. The previous settings were kept.";
-"ios_server_registration_uncertain" = "The registration result is unknown. Registration is blocked to preserve existing access.";
-"ios_server_account_uncertain" = "The account change is not confirmed. Refresh server data to check the result.";
-"ios_server_save_access" = "Save access";
-"ios_server_forget_body" = "Objects and issued keys on %1$@ will be removed from this iPhone. Server data and guest access remain. A backup is needed to restore the previous owner access. Received keys remain on this phone.";
-"ios_server_forget_busy" = "Finish the Bluetooth operation or object transfer between servers first.";
-"ios_server_ownership_lost" = "Owner access on this device is no longer valid. Restore it with an explicit access transfer.";
-"ios_server_loss_save_failed" = "Control of this server has stopped. This state could not be saved in protected storage.";
+"ios_server_save_failed" = "无法保存服务器设置。已保留原有设置。";
+"ios_server_registration_uncertain" = "注册结果未知。为保留现有访问权限，已阻止继续注册。";
+"ios_server_account_uncertain" = "账户更改尚未确认。请刷新服务器数据以检查结果。";
+"ios_server_save_access" = "保存访问权限";
+"ios_server_forget_body" = "此 iPhone 上属于 %1$@ 的对象和已签发密钥将被移除。服务器数据和访客访问权限将保留。恢复原所有者访问权限需要备份。已接收的密钥会保留在此手机上。";
+"ios_server_forget_busy" = "请先完成蓝牙操作或服务器之间的对象转移。";
+"ios_server_ownership_lost" = "此设备上的所有者访问权限已失效。请通过明确的访问权限转移来恢复。";
+"ios_server_loss_save_failed" = "已停止控制此服务器。无法将此状态保存到受保护的存储中。";
 
-"ios_backup_missing_sounds" = "Custom sounds without audio files in this backup: %1$d. These events will use default sounds; choose custom files in Settings → Sounds.";
+"ios_backup_missing_sounds" = "此备份中缺少音频文件的自定义声音数量：%1$d。这些事件将使用默认声音；请在“设置 → 声音”中选择自定义文件。";
 
 /* Protected server routing on iOS. */
 "ios_privacy_hint" = "服务器可以看到连接所用网络的地址。标记您的家庭 Wi-Fi：规则保存在手机上，并通过加密钥匙传递给访客。";

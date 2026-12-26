@@ -1,13 +1,13 @@
 name: App Store preparation - screenshots only
 on:
   push:
-    branches: [ci/app-store-assets-20261226]
+    branches: [ci/app-store-assets-localized-20261226]
 permissions:
   contents: read
 jobs:
   screenshots:
     runs-on: macos-15-intel
-    timeout-minutes: 65
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash

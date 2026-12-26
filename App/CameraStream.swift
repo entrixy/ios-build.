@@ -200,7 +200,7 @@ struct ObjectCameraStream: View {
             if let player = model.player { VideoPlayer(player:player).allowsHitTesting(false) }
             else if let video = model.softwareVideo { CameraSoftwareSurface(video: video).allowsHitTesting(false) }
             else if let image = model.image { Image(uiImage:image).resizable().scaledToFit() }
-            if model.loading { ProgressView().accessibilityLabel("Загрузка") }
+            if model.loading { ProgressView().accessibilityLabel(ProductText.string("ios_system_loading")) }
             if let message = model.message {
                 VStack(spacing:8) {
                     Text(ProductText.string("stream_unavailable")).font(AppTypography.heading)
