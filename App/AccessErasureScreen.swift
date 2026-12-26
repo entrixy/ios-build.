@@ -39,7 +39,7 @@ struct AccessErasureScreen:View {
                         ForEach(operations.receipts.reversed()){receipt in
                             Button {
                                 selected=AccessErasureSelection(target:receipt.target,title:receipt.target.server,receiptID:receipt.id)
-                            }label:{VStack(alignment:.leading,spacing:4){Text(receipt.target.server);Text(ProductText.date(Date(timeIntervalSince1970:Double(receipt.createdAt)),timeStyle:.short)).font(AppTypography.footnote);Text(ProductText.string(receipt.result == nil ? "ios_erasure_unknown" : "ios_erasure_complete")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)}}.foregroundStyle(Brand.ink)
+                            }label:{VStack(alignment:.leading,spacing:4){Text(receipt.target.server);Text(ProductText.date(Date(timeIntervalSince1970:Double(receipt.createdAt)),timeStyle:.shortened)).font(AppTypography.footnote);Text(ProductText.string(receipt.result == nil ? "ios_erasure_unknown" : "ios_erasure_complete")).font(AppTypography.footnote).foregroundStyle(Brand.secondaryInk)}}.foregroundStyle(Brand.ink)
                         }
                     }
                 }
