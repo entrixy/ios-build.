@@ -1,13 +1,13 @@
-name: Build7 hosted and UI verification from exact compiled products
+name: Build7 hosted and UI verification on arm64 from exact compiled products
 on:
   push:
-    branches: [ci/access-erasure-runtime-20261226]
+    branches: [ci/access-erasure-runtime-arm-20261226]
 permissions:
   contents: read
   actions: read
 jobs:
   verify:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     defaults:
       run:
@@ -42,6 +42,9 @@ jobs:
           ditto -x -k .local-checks/inputs/simulator-tests-only.zip .local-checks/DerivedData/Build
           codesign --verify --deep --strict .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app
           xcodebuild -version | tee .local-checks/ci/toolchain.log
+          uname -m | tee .local-checks/ci/runner-architecture.txt
+          test "$(uname -m)" = arm64
+          lipo -verify_arch arm64 .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app/Entrixy
       - name: Hosted Keychain cleanup and UI confirmation on prepared simulator
         run: |
           set -euo pipefail
