@@ -1,0 +1,44 @@
+name: App Store preparation - screenshots only
+on:
+  push:
+    branches: [ci/app-store-assets-20261226]
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: macos-15-intel
+    timeout-minutes: 65
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Toolchain and simulator
+        run: |
+          set -euo pipefail
+          if test -d /Applications/Xcode_26.3.app; then sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer; fi
+          mkdir -p .local-checks/ci
+          xcodebuild -version | tee .local-checks/ci/toolchain.log
+          python3 scripts/prepare_review_simulator.py
+      - name: Generate project and build current app for simulator
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project Entrixy.xcodeproj -scheme Entrixy -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -clonedSourcePackagesDirPath .local-checks/SourcePackages -derivedDataPath .local-checks/DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build > .local-checks/ci/app-store-build.log 2>&1
+      - name: Capture original iPhone product screenshots
+        run: python3 scripts/capture_store_preparation.py
+      - name: Retain original assets
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: entrixy-app-store-original-screenshots
+          path: .local-checks/ci/app-store-assets/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Retain preparation logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: entrixy-app-store-preparation-logs
+          path: .local-checks/ci/*.log
+          retention-days: 30
