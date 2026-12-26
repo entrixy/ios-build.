@@ -1,0 +1,69 @@
+name: Build7 UI confirmation on a prepared Intel renderer
+on:
+  push:
+    branches: [ci/access-erasure-ui-intel-20261226]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: access-erasure-simulator-products-not-store-release
+          run-id: 51963370528
+          github-token: ${{ github.token }}
+          path: .local-checks/inputs/
+      - name: Verify identical app and tests against successful build7
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          mkdir -p .local-checks/ci .local-checks/DerivedData/Build
+          test "$(cat .local-checks/inputs/source-sha.txt)" = fb173198a591e386a3de41a95461c70a44d3c5c3
+          python3 - <<'PY'
+          import json,os,subprocess,pathlib
+          source='fb173198a591e386a3de41a95461c70a44d3c5c3'
+          changed=subprocess.check_output(['git','diff','--name-only',source,'HEAD'],text=True).splitlines()
+          allowed={'scripts/test_simulator.py','.github/workflows/access-erasure-runtime.yml','.github/workflows/access-erasure-ui-intel.yml'}
+          if set(changed)!=allowed:raise SystemExit('Unexpected source changes: '+repr(changed))
+          report={'compiled_source_sha':source,'verification_sha':os.environ['GITHUB_SHA'],'source_run_id':51963370528,'version':'0.1.2','build':7,'application_and_tests_unchanged':True,'changed_verification_files':changed}
+          pathlib.Path('.local-checks/ci/exact-source.json').write_text(json.dumps(report,indent=2)+'\n')
+          print(json.dumps(report))
+          PY
+          (cd .local-checks/inputs && shasum -a 256 -c SHA256SUMS)
+          ditto -x -k .local-checks/inputs/simulator-tests-only.zip .local-checks/DerivedData/Build
+          codesign --verify --deep --strict .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app
+          xcodebuild -version | tee .local-checks/ci/toolchain.log
+      - name: Prepare and open the owned simulator before any UI scenario
+        run: |
+          set -euo pipefail
+          python3 scripts/prepare_review_simulator.py 2>&1 | tee .local-checks/ci/prepare.log
+          python3 - <<'PY'
+          import os,json,subprocess
+          assert os.environ.get('GITHUB_ACTIONS')=='true'
+          report=json.load(open('.local-checks/ci/prepared-device.json'))
+          subprocess.run(['open','-a','Simulator','--args','-CurrentDeviceUDID',report['device']],check=True,timeout=30)
+          PY
+      - name: Test the two unchanged UI confirmation scenarios
+        run: |
+          set -euo pipefail
+          python3 scripts/test_simulator.py --use-built-tests --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device --test EntrixyUITests/NavigationUITests/testServerDeletionRequiresConfirmationAndKeepsWebsiteAccountOutOfScope --test EntrixyUITests/NavigationUITests/testGuestServerWithdrawalHasItsOwnConfirmationWithoutOwnerRegistration 2>&1 | tee .local-checks/ci/erasure-tests.log
+      - name: Clean up only the owned simulator
+        if: always()
+        run: python3 scripts/prepare_review_simulator.py --cleanup 2>&1 | tee .local-checks/ci/cleanup.log
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build7-ui-intel-renderer-evidence
+          path: |
+            .local-checks/ci/
+            .local-checks/TestResults/
+          retention-days: 30
