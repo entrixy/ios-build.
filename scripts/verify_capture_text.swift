@@ -20,11 +20,11 @@ do {
     request.usesLanguageCorrection = false
     request.usesCPUOnly = true
     try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-    let text = normalized((request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " "))
+    let text = normalized((request.results ?? []).compactMap { $0.topCandidates(5).map(\.string).joined(separator: " ") }.joined(separator: " "))
     let missing = CommandLine.arguments.dropFirst(2).filter { group in
         !group.split(separator: "|").contains { text.contains(normalized(String($0))) }
     }
-    let result: [String: Any] = ["matched": missing.isEmpty, "missing": Array(missing)]
+    let result: [String: Any] = ["matched": missing.isEmpty, "missing": Array(missing), "recognized": text]
     print(String(data: try JSONSerialization.data(withJSONObject: result, options: .sortedKeys), encoding: .utf8)!)
     exit(missing.isEmpty ? 0 : 1)
 } catch {

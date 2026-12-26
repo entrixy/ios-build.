@@ -23,7 +23,7 @@ enum StageTwoCapture: String, CaseIterable {
     case incomingMessage = "incoming-message"
     case promotion
     case ownerPhoneRequest = "owner-phone-request"
-    case dataDeletion = "data-deletion"
+    case dataDeletion = "data-deletion", guestErasure = "guest-erasure"
     @MainActor static func offlinePromotions(for app:AppModel) -> AppPromotions {
         AppPromotions(app:app,storage:StagePromotionStorage(empty:true),api:StagePromotionAPI())
     }
@@ -35,7 +35,7 @@ enum StageTwoCapture: String, CaseIterable {
     var settingsTab: SettingsTab {
         switch self {
         case .guestKeys, .keyDetail, .addKey: return .keys
-        case .system, .codeSettings, .addServer, .networkPrivacy, .diagnostics, .dataDeletion, .ownerRecoveryPending, .ownerRecoveryReport: return .system
+        case .system, .codeSettings, .addServer, .networkPrivacy, .diagnostics, .dataDeletion, .guestErasure, .ownerRecoveryPending, .ownerRecoveryReport: return .system
         case .sounds: return .sounds
         default: return .objects
         }

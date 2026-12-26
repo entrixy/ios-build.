@@ -1434,28 +1434,31 @@ final class NavigationUITests: XCTestCase {
         reviewCapture("local-reset-complete",settledBy:restart)
     }
 
-    func testServerDeletionRequiresConfirmationAndReportsPendingWithoutClaimingErasure() {
-        let app = launch("data-deletion")
-        let open = app.buttons["data-deletion-settings"]
-        bringFullyIntoView(open,in:app); XCTAssertTrue(open.isHittable); open.tap()
-        let server = app.buttons["data-deletion-server-controller.invalid"]
-        XCTAssertTrue(server.waitForExistence(timeout:10))
-        XCTAssertTrue(waitForStable(server,in:app)); server.tap()
-        let field = app.textFields["data-deletion-confirmation"], submit = app.buttons["data-deletion-submit"]
-        XCTAssertTrue(field.waitForExistence(timeout:10)); XCTAssertFalse(submit.isEnabled)
-        bringFullyIntoView(submit,in:app)
-        reviewCapture("server-deletion-confirmation",settledBy:app.buttons["Отмена"])
-        let password = app.secureTextFields["data-deletion-password"]
-        let enteredPassword = "review-only-password"
-        bringFullyIntoView(password,in:app); password.tap(); password.typeText(enteredPassword)
-        XCTAssertEqual((password.value as? String)?.count,enteredPassword.count,"The secure field must retain every typed password character")
-        bringFullyIntoView(field,in:app); field.tap(); field.typeText("DELETE\n")
-        bringFullyIntoView(submit,in:app); XCTAssertTrue(submit.isEnabled); submit.tap()
-        let status = app.staticTexts["data-deletion-status"]
-        XCTAssertTrue(status.waitForExistence(timeout:15)); XCTAssertTrue(status.label.contains("ещё"))
-        reviewCapture("server-deletion-pending",settledBy:app.buttons["Закрыть"])
-        app.buttons["Закрыть"].tap(); XCTAssertTrue(server.waitForExistence(timeout:10))
-        assertBottom(app,["control","settings","guests","journal"])
+    func testServerDeletionRequiresConfirmationAndKeepsWebsiteAccountOutOfScope() {
+        let app=launch("data-deletion")
+        let open=app.buttons["data-deletion-settings"]
+        XCTAssertTrue(open.waitForExistence(timeout:10));open.tap()
+        let server=app.buttons["access-erasure-device-controller.invalid"]
+        XCTAssertTrue(server.waitForExistence(timeout:10));server.tap()
+        let field=app.textFields["access-erasure-confirmation"],submit=app.buttons["access-erasure-execute"]
+        XCTAssertTrue(field.waitForExistence(timeout:10));XCTAssertFalse(submit.isEnabled)
+        XCTAssertFalse(app.secureTextFields["data-deletion-password"].exists)
+        bringIntoView(field,in:app);field.tap();field.typeText("DELETE\n");XCTAssertFalse(submit.isEnabled)
+        tapSwitchControl(nativeSwitch(app.switches["access-erasure-cascade"]),in:app)
+        XCTAssertTrue(submit.isEnabled);bringIntoView(submit,in:app);submit.tap()
+        XCTAssertTrue(app.staticTexts["access-erasure-status"].waitForExistence(timeout:10))
+    }
+
+    func testGuestServerWithdrawalHasItsOwnConfirmationWithoutOwnerRegistration() {
+        let app=launch("guest-erasure")
+        let open=app.buttons["data-deletion-settings"]
+        XCTAssertTrue(open.waitForExistence(timeout:10));open.tap()
+        let guest=app.buttons.matching(NSPredicate(format:"identifier BEGINSWITH %@","access-erasure-guest-")).firstMatch
+        XCTAssertTrue(guest.waitForExistence(timeout:10));guest.tap()
+        let field=app.textFields["access-erasure-confirmation"],submit=app.buttons["access-erasure-execute"]
+        XCTAssertTrue(field.waitForExistence(timeout:10));XCTAssertFalse(submit.isEnabled)
+        bringIntoView(field,in:app);field.tap();field.typeText("DELETE\n");tapSwitchControl(nativeSwitch(app.switches["access-erasure-cascade"]),in:app);bringIntoView(submit,in:app);submit.tap()
+        XCTAssertTrue(app.staticTexts["access-erasure-status"].waitForExistence(timeout:10))
     }
 
     func testEntryLockSettingsUseCompactCodeDialogsAndWrongCodeCannotDisableLock() {

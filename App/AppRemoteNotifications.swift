@@ -73,7 +73,7 @@ struct FileNativePushInboxStorage: NativePushInboxStorage {
         schedule()
     }
     func pause() { active = false; generation = UUID(); worker?.cancel(); worker = nil }
-    func removed(_ invite:GuestInvite) {
+    func removed(_ invite:GuestInvite,serverAlreadyErased:Bool=false) {
         let previousRegistration = registration
         successful.removeValue(forKey:invite.id)
         pendingSweep.remove(invite.id)
@@ -85,7 +85,7 @@ struct FileNativePushInboxStorage: NativePushInboxStorage {
         if !app.guests.contains(where:{$0.invite.server == "entrixy.com"}) {
             unregister(); askedRegistration = false; registration = nil; successful.removeAll()
         }
-        guard let registration = previousRegistration else { return }
+        guard !serverAlreadyErased,let registration = previousRegistration else { return }
         guard let fingerprint = try? app.backupFingerprint(server:invite.server) else { return }
         let api = self.api, pending = worker
         Task { [weak self,weak model = app] in

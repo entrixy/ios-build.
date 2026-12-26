@@ -77,6 +77,7 @@ final class LocalStateSession: StateStorage {
 
 @MainActor enum AppLocalDataCleanup {
     static func clear(biometricService:String) throws {
+        try AccessErasureVault.clearForLocalReset()
         let fm = FileManager.default
         let support = try fm.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
         for name in ["Diagnostics","Promotions","NativePush","EncryptedAvatars","EventSounds"] {

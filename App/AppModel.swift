@@ -42,6 +42,7 @@ final class AppModel: ObservableObject {
     let privacyRouter: ServerPrivacyRouter?
     private var unsavedGuestNetworkRestrictions = Set<String>()
     @Published private(set) var ownerBusy = false
+    @Published private(set) var accessErasureInProgress = false
     @Published private(set) var ownerSnapshots: [String: OwnerSnapshot] = [:]
     @Published private(set) var ownerMessages: [String: String] = [:]
     private(set) var backupRestoreGeneration = UUID()
@@ -147,7 +148,7 @@ final class AppModel: ObservableObject {
     @Published private(set) var outgoingMessages: [OutgoingMessage] = []
     @Published private(set) var passedAccess: [PassedAccess] = []
     @Published private(set) var receivedDelegations: [ReceivedDelegation] = []
-    var canManageGuestAccess: Bool { storageReady && foreground && !appLocked && pendingRestore == nil }
+    var canManageGuestAccess: Bool { storageReady && foreground && !appLocked && pendingRestore == nil && !accessErasureInProgress }
     @Published private(set) var delegations: [DelegationRedemption] = []
     private var usedOwnerPresses: [String: Date] = [:]
     private var delegatedJournalLedger = DelegatedJournalLedger()
@@ -174,7 +175,7 @@ final class AppModel: ObservableObject {
     private var retainedOwnerService = false
     private var ownerReadRefreshInFlight = false
     var isForeground: Bool { foreground }
-    var storageAllowsAutomation: Bool { storageReady && pendingRestore == nil }
+    var storageAllowsAutomation: Bool { storageReady && pendingRestore == nil && !accessErasureInProgress }
     var backgroundMonitoring = false
     var backgroundActionScope: BackgroundActionScope?
     private var resumeRequested = false
@@ -3428,7 +3429,7 @@ extension AppModel {
 extension AppModel {
     /// Read/verify authenticated owner events without granting UI or actuation.
     func canServeOwnerEvents(_ host:String) -> Bool {
-        storageReady && !localDataErased && pendingRestore == nil &&
+        storageReady && !localDataErased && pendingRestore == nil && !accessErasureInProgress &&
         (canManageGuestAccess || retainedOwnerService) && owners.contains {
             $0.server == host && $0.credentials != nil && !$0.registrationPending &&
             $0.ownershipLost != true && $0.recoveryPlan == nil
@@ -3455,8 +3456,8 @@ extension AppModel {
         catch { errorMessage = ProductText.string("ios_server_loss_save_failed") }
     }
 
-    @discardableResult func forgetOwnerServer(_ host: String) -> Bool {
-        guard canManageGuestAccess, !ownerBusy, !busy, host != "entrixy.com",
+    @discardableResult func forgetOwnerServer(_ host: String,afterServerErasure:Bool=false) -> Bool {
+        guard (canManageGuestAccess || (afterServerErasure && storageReady && !localDataErased && pendingRestore == nil)), !ownerBusy, !busy, (host != "entrixy.com" || afterServerErasure),
               host == selectedOwnerServer || owners.contains(where:{ $0.server == host }) else { return false }
         let owner = owners.first(where:{ $0.server == host })
         guard !bleControl.busy, !blePairing.busy, !bleGuestControl.busy,
@@ -3736,5 +3737,64 @@ extension AppModel {
             do { try await Task.sleep(nanoseconds:100_000_000) } catch { return false }
         }
         return false
+    }
+}
+
+
+extension AppModel {
+    func beginAccessErasure() -> Bool {
+        guard canManageGuestAccess,!busy,!ownerBusy,!bleControl.busy,!blePairing.busy,!bleGuestControl.busy,
+              activeOwnerAction==nil,actionPrompt==nil,!ownerGuestRequestPending else{return false}
+        ownerBusy=true;accessErasureInProgress=true;return true
+    }
+    func endAccessErasure(){accessErasureInProgress=false;ownerBusy=false}
+    func accessErasureAuthorization(_ target:AccessErasureTarget) throws -> AccessErasureAuthorization {
+        guard canManageGuestAccess else{throw AccessErasureFailure.missingAuthorization}
+        switch target.scope {
+        case .device:
+            guard let owner=owners.first(where:{$0.server==target.server}),let credentials=owner.credentials,
+                  credentials.deviceID==target.localID else{throw AccessErasureFailure.missingAuthorization}
+            return .device(server:target.server,credentials:credentials,fingerprint:try backupFingerprint(server:target.server))
+        case .guest:
+            guard let guest=guests.first(where:{$0.id==target.localID&&$0.invite.server==target.server}) else{throw AccessErasureFailure.missingAuthorization}
+            return .guest(invite:guest.invite,fingerprint:try backupFingerprint(server:target.server))
+        }
+    }
+    /// A remote completion is required. This only cleans this phone afterwards;
+    /// it never sends another revoke/delete and does not erase a multipart sibling.
+    func finishAccessErasureLocally(_ receipt:AccessErasureReceipt) -> Bool {
+        guard storageReady,!localDataErased,pendingRestore==nil,!busy,!ownerBusy,let result=receipt.result,
+              (try? receipt.validate()) != nil,result.status=="completed" else{return false}
+        switch receipt.target.scope {
+        case .device:
+            guard let owner=owners.first(where:{$0.server==receipt.target.server}) else{return true}
+            guard owner.credentials?.deviceID==receipt.target.localID else{return false}
+            recordOwnerAccessLoss(receipt.target.server)
+            return forgetOwnerServer(receipt.target.server,afterServerErasure:true)
+        case .guest:
+            guard let guest=guests.first(where:{$0.id==receipt.target.localID&&$0.invite.server==receipt.target.server}) else{return true}
+            // Stop only this capability even if protected-storage cleanup fails.
+            if let i=guests.firstIndex(where:{$0.id==guest.id}){guests[i].paused=true}
+            bleGuestControl.cancel(guestID:guest.id);stopActions(guest.id)
+            watchers.removeValue(forKey:guest.id)?.cancel();generations.removeValue(forKey:guest.id)
+            connections.removeValue(forKey:guest.id);guestConnectionProblems.removeValue(forKey:guest.id)
+            let oldMessages=incomingMessages,oldReceived=receivedDelegations
+            let affectedGroups=Set(receivedDelegations.filter{$0.guestIDs.contains(guest.id)}.map(\.id))
+            incomingMessages.removeAll{$0.guestID==guest.id}
+            for i in receivedDelegations.indices{
+                receivedDelegations[i].parts.removeAll{$0.guestID==guest.id}
+                receivedDelegations[i].importedGuestIDs?.removeAll{$0==guest.id}
+            }
+            let emptyGroups=Set(receivedDelegations.filter{affectedGroups.contains($0.id)&&$0.guestIDs.isEmpty}.map(\.id))
+            receivedDelegations.removeAll{emptyGroups.contains($0.id)}
+            incomingMessages.removeAll{if let group=$0.delegationWelcomeGroup{return emptyGroups.contains(group)};return false}
+            var preferences=objectPreferences;preferences.removeGuest(guest.id)
+            do {try save(guests.filter{$0.id != guest.id},preferences:preferences)}
+            catch{incomingMessages=oldMessages;receivedDelegations=oldReceived;return false}
+            ClipboardKeyIntake.ignore(guest.invite)
+            remoteNotifications.removed(guest.invite,serverAlreadyErased:true)
+            for object in guest.objects{let key=AvatarCache.key(guestID:guest.id,objectID:object.id);avatars.removeValue(forKey:key);avatarCache.remove(key)}
+            return true
+        }
     }
 }

@@ -4,7 +4,7 @@ import argparse
 import plistlib
 from pathlib import Path
 
-MARKERS = [b'--capture-actions', b'preview-bootstrap.json', b'action-capture-status.json',
+MARKERS = [b'--capture-actions', b'access-erasure-fixture', b'preview-bootstrap.json', b'action-capture-status.json',
            b'com.entrixy.ios.capture.', b'controller.invalid', b'--native-design', b'native-design-status.json', b'--stage-two', b'stage-two-status.json', b'--ui-offline-promotions', b'--contact-picker-regression', b'live-contact-server-receipt.json']
 
 

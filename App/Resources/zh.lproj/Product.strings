@@ -1511,3 +1511,25 @@
 "ios_backup_replace" = "替换";
 
 "ios_sound_playback_failed" = "无法播放声音。请检查应用音量和 iPhone 音频输出。";
+
+"ios_erasure_title" = "删除应用数据";
+"ios_erasure_intro" = "请选择一项设备注册或访客权限。网站账户将保留。";
+"ios_erasure_device" = "设备注册";
+"ios_erasure_guest" = "访客权限";
+"ios_erasure_receipts" = "删除请求";
+"ios_erasure_device_warning" = "将删除此设备在所选服务器上的注册、所属对象、控制器注册和已发放的访客权限。其他设备和网站账户将保留。";
+"ios_erasure_guest_warning" = "将删除所选访客权限及由其转授的权限。所有者的共享对象和其他访客将保留。";
+"ios_erasure_copies_warning" = "不会清除其他手机上的副本或备份。删除服务器记录无法撤销已发送的指令或已发放的离线蓝牙权限。";
+"ios_erasure_counts" = "%1$d 个对象 · %2$d 个控制器 · %3$d 个密钥";
+"ios_erasure_confirm_scope" = "我确认上述后果，包括转授权限的删除";
+"ios_erasure_execute" = "从服务器删除";
+"ios_erasure_preview" = "查看当前影响";
+"ios_erasure_unknown" = "结果尚未确认。回执已保存：请查询结果或重试同一请求。删除本地密钥并不代表服务器数据已删除。";
+"ios_erasure_complete" = "服务器已确认删除所选记录。";
+"ios_erasure_cleanup_hint" = "如果仍显示本地数据，请完成此 iPhone 上的清理。此操作不会再次向服务器发送删除请求。";
+"ios_erasure_cleanup" = "完成本地清理";
+"ios_erasure_check" = "查询结果";
+"ios_erasure_retry" = "重试同一请求";
+"ios_erasure_storage_error" = "无法读取或保存受保护的回执。不会发送新的删除请求。";
+"ios_erasure_unavailable" = "此服务器尚未提供可用的删除流程。请求未加入队列。";
+"ios_erasure_changed" = "服务器上的列表已更改。请重新查看影响并确认删除。";

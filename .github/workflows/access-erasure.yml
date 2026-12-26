@@ -1,0 +1,112 @@
+name: Access erasure candidate build tests and Store captures
+on:
+  push:
+    branches: [ci/access-erasure-20261226]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 70
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build current Debug tests and normal Release
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          mkdir -p .local-checks/ci .local-checks/inputs
+          xcodebuild -version | tee .local-checks/ci/toolchain.log
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -project Entrixy.xcodeproj -scheme EntrixyTests -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -clonedSourcePackagesDirPath .local-checks/SourcePackages -derivedDataPath .local-checks/DerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build-for-testing > .local-checks/ci/Debug-build.log 2>&1
+          xcodebuild -project Entrixy.xcodeproj -scheme Entrixy -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -clonedSourcePackagesDirPath .local-checks/SourcePackages -derivedDataPath .local-checks/ReleaseDerivedData CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build > .local-checks/ci/Release-build.log 2>&1
+      - name: Verify isolation and package exact simulator products
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_release_isolation.py .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app .local-checks/ReleaseDerivedData/Build/Products/Release-iphonesimulator/Entrixy.app | tee .local-checks/ci/release-isolation.log
+          xcrun swiftc scripts/verify_capture_text.swift -o .local-checks/inputs/verify-capture-text
+          ditto -c -k --sequesterRsrc --keepParent .local-checks/DerivedData/Build/Products .local-checks/inputs/simulator-tests-only.zip
+          git rev-parse HEAD > .local-checks/inputs/source-sha.txt
+          (cd .local-checks/inputs && shasum -a 256 simulator-tests-only.zip verify-capture-text > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: access-erasure-simulator-products-not-store-release
+          path: .local-checks/inputs/
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: access-erasure-build-logs
+          path: .local-checks/ci/
+          retention-days: 30
+  verify:
+    needs: build
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: access-erasure-simulator-products-not-store-release
+          path: .local-checks/inputs/
+      - name: Verify exact simulator products
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          mkdir -p .local-checks/ci .local-checks/DerivedData/Build
+          test "$(cat .local-checks/inputs/source-sha.txt)" = "$GITHUB_SHA"
+          (cd .local-checks/inputs && shasum -a 256 -c SHA256SUMS)
+          ditto -x -k .local-checks/inputs/simulator-tests-only.zip .local-checks/DerivedData/Build
+      - name: Hosted Keychain cleanup and real UI confirmation tests
+        run: |
+          set -euo pipefail
+          python3 scripts/test_simulator.py --use-built-tests --test EntrixyAppTests/AccessErasureAppTests --test EntrixyUITests/NavigationUITests/testServerDeletionRequiresConfirmationAndKeepsWebsiteAccountOutOfScope --test EntrixyUITests/NavigationUITests/testGuestServerWithdrawalHasItsOwnConfirmationWithoutOwnerRegistration 2>&1 | tee .local-checks/ci/erasure-tests.log
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: access-erasure-hosted-ui-evidence
+          path: |
+            .local-checks/ci/
+            .local-checks/TestResults/
+          retention-days: 30
+  screenshots:
+    needs: build
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: access-erasure-simulator-products-not-store-release
+          path: .local-checks/inputs/
+      - name: Verify capture inputs
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          mkdir -p .local-checks/ci .local-checks/DerivedData/Build
+          test "$(cat .local-checks/inputs/source-sha.txt)" = "$GITHUB_SHA"
+          (cd .local-checks/inputs && shasum -a 256 -c SHA256SUMS)
+          ditto -x -k .local-checks/inputs/simulator-tests-only.zip .local-checks/DerivedData/Build
+          cp .local-checks/inputs/verify-capture-text .local-checks/verify-capture-text
+          chmod +x .local-checks/verify-capture-text
+          codesign --verify --deep --strict .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app
+      - name: Capture current original product screens
+        run: |
+          set -euo pipefail
+          python3 scripts/prepare_review_simulator.py 2>&1 | tee .local-checks/ci/prepare.log
+          python3 scripts/capture_store_preparation.py 2>&1 | tee .local-checks/ci/capture.log
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: access-erasure-current-store-captures
+          path: .local-checks/ci/
+          retention-days: 30

@@ -1,7 +1,8 @@
 import SwiftUI
 import EntrixyCore
 
-struct DataDeletionServersScreen: View {
+/// Retained for existing isolated legacy-flow tests; the main Settings entry uses AccessErasureScreen.
+struct LegacyDataDeletionServersScreen: View {
     @EnvironmentObject private var model: AppModel
     @State private var selected: DeletionServer?
     private struct DeletionServer: Identifiable { let id: String }

@@ -1511,3 +1511,25 @@
 "ios_backup_replace" = "Substituir";
 
 "ios_sound_playback_failed" = "Não foi possível reproduzir o som. Verifique o volume da app e a saída de áudio do iPhone.";
+
+"ios_erasure_title" = "Apagar dados da aplicação";
+"ios_erasure_intro" = "Escolha um registo ou acesso de convidado. A conta do site será mantida.";
+"ios_erasure_device" = "Registo do dispositivo";
+"ios_erasure_guest" = "Acesso de convidado";
+"ios_erasure_receipts" = "Pedidos de eliminação";
+"ios_erasure_device_warning" = "Serão apagados o registo deste dispositivo no servidor escolhido, os seus objetos, os registos dos controladores e os acessos de convidado emitidos. Os outros dispositivos e a conta do site serão mantidos.";
+"ios_erasure_guest_warning" = "Serão apagados o acesso de convidado escolhido e os acessos delegados a partir dele. Os objetos partilhados do proprietário e os outros convidados serão mantidos.";
+"ios_erasure_copies_warning" = "As cópias noutros telemóveis e as cópias de segurança não são apagadas. Apagar registos do servidor não cancela comandos já enviados nem acessos BLE sem ligação já emitidos.";
+"ios_erasure_counts" = "%1$d objetos · %2$d controladores · %3$d chaves";
+"ios_erasure_confirm_scope" = "Confirmo estas consequências, incluindo os acessos delegados";
+"ios_erasure_execute" = "Apagar do servidor";
+"ios_erasure_preview" = "Ver as consequências atuais";
+"ios_erasure_unknown" = "O resultado não está confirmado. Foi guardado um comprovativo: consulte o resultado ou repita o mesmo pedido. Apagar uma chave local não confirma a eliminação no servidor.";
+"ios_erasure_complete" = "O servidor confirmou a eliminação dos registos selecionados.";
+"ios_erasure_cleanup_hint" = "Se ainda existirem dados locais visíveis, termine a limpeza neste iPhone. Isto não enviará outro pedido de eliminação ao servidor.";
+"ios_erasure_cleanup" = "Terminar a limpeza local";
+"ios_erasure_check" = "Consultar resultado";
+"ios_erasure_retry" = "Repetir o mesmo pedido";
+"ios_erasure_storage_error" = "Não foi possível ler ou guardar o comprovativo protegido. Não é enviado um novo pedido de eliminação.";
+"ios_erasure_unavailable" = "Este servidor ainda não disponibiliza um processo de eliminação funcional. Não foi colocado nenhum pedido em espera.";
+"ios_erasure_changed" = "A lista do servidor mudou. Reveja as consequências e confirme novamente a eliminação.";

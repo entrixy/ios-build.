@@ -227,6 +227,15 @@ public final class OwnerAPI: OwnerTransport {
         guard result.requestID == receipt.id, result.scope == receipt.scope else { throw GuestCrypto.Failure.invalidEnvelope }
         return result
     }
+    public func accessErasure(server:String,credentials:OwnerCredentials?,fingerprint:String?,body:[String:Any]) async throws -> Data {
+        var fields=body
+        if let credentials {
+            try credentials.validate()
+            guard let fingerprint,fingerprint.count==64,fingerprint.utf8.allSatisfy({(48...57).contains($0)||(97...102).contains($0)}) else {throw GuestCrypto.Failure.invalidEnvelope}
+            fields["device_id"]=credentials.deviceID;fields["device_secret"]=credentials.deviceSecret;fields["device_fp"]=fingerprint
+        }
+        return try await post(server:server,endpoint:"access_erasure",body:fields)
+    }
     private func post(server: String, endpoint: String, body: [String: Any], query: String? = nil) async throws -> Data {
         let host = try GuestInvite.normalizeServer(server)
         guard let url = URL(string: "https://\(host)/api/\(endpoint).php" + (query.map { "?" + $0 } ?? "")) else { throw Failure(status: 0, code: "invalid_server") }

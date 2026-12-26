@@ -1511,3 +1511,25 @@
 "ios_backup_replace" = "Remplacer";
 
 "ios_sound_playback_failed" = "Impossible de lire le son. Vérifiez le volume de l’app et la sortie audio de l’iPhone.";
+
+"ios_erasure_title" = "Supprimer les données";
+"ios_erasure_intro" = "Choisissez une inscription ou un accès invité. Votre compte du site sera conservé.";
+"ios_erasure_device" = "Inscription de l’appareil";
+"ios_erasure_guest" = "Accès invité";
+"ios_erasure_receipts" = "Demandes de suppression";
+"ios_erasure_device_warning" = "L’inscription de cet appareil sur le serveur choisi, ses objets, les inscriptions des contrôleurs et les accès invités accordés seront supprimés. Les autres appareils et votre compte du site seront conservés.";
+"ios_erasure_guest_warning" = "L’accès invité choisi et les accès délégués à partir de celui-ci seront supprimés. Les objets partagés du propriétaire et les autres invités seront conservés.";
+"ios_erasure_copies_warning" = "Les copies sur d’autres téléphones et les sauvegardes ne sont pas effacées. Supprimer des entrées du serveur n’annule pas une commande déjà envoyée ni un accès BLE hors ligne déjà accordé.";
+"ios_erasure_counts" = "%1$d objets · %2$d contrôleurs · %3$d clés";
+"ios_erasure_confirm_scope" = "Je confirme ces conséquences, y compris les accès délégués";
+"ios_erasure_execute" = "Supprimer du serveur";
+"ios_erasure_preview" = "Vérifier les conséquences actuelles";
+"ios_erasure_unknown" = "Le résultat n’est pas confirmé. Un reçu est enregistré : vérifiez le résultat ou renvoyez la même demande. Supprimer une clé locale ne prouve pas sa suppression du serveur.";
+"ios_erasure_complete" = "Le serveur a confirmé la suppression des entrées sélectionnées.";
+"ios_erasure_cleanup_hint" = "Si des données locales restent visibles, terminez leur suppression sur cet iPhone. Aucune nouvelle demande de suppression ne sera envoyée au serveur.";
+"ios_erasure_cleanup" = "Terminer le nettoyage local";
+"ios_erasure_check" = "Vérifier le résultat";
+"ios_erasure_retry" = "Renvoyer la même demande";
+"ios_erasure_storage_error" = "Impossible de lire ou d’enregistrer le reçu protégé. Aucune nouvelle demande de suppression n’est envoyée.";
+"ios_erasure_unavailable" = "Ce serveur ne propose pas encore de suppression opérationnelle. Aucune demande n’a été mise en attente.";
+"ios_erasure_changed" = "La liste du serveur a changé. Vérifiez les conséquences et confirmez de nouveau la suppression.";

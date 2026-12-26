@@ -1511,3 +1511,25 @@
 "ios_backup_replace" = "Replace";
 
 "ios_sound_playback_failed" = "Unable to play the sound. Check app volume and the iPhone audio output.";
+
+"ios_erasure_title" = "Delete app data";
+"ios_erasure_intro" = "Choose one registration or guest access. Your website account will remain.";
+"ios_erasure_device" = "Device registration";
+"ios_erasure_guest" = "Guest access";
+"ios_erasure_receipts" = "Deletion requests";
+"ios_erasure_device_warning" = "This deletes this device registration on the selected server, its objects, controller registrations and issued guest access. Other devices and your website account remain.";
+"ios_erasure_guest_warning" = "This deletes the selected guest access and access delegated from it. Shared owner objects and other guests remain.";
+"ios_erasure_copies_warning" = "Copies on other phones and backups are not erased. Deleting server records cannot cancel an already sent command or issued offline BLE access.";
+"ios_erasure_counts" = "%1$d objects · %2$d controllers · %3$d keys";
+"ios_erasure_confirm_scope" = "I confirm these consequences, including delegated access";
+"ios_erasure_execute" = "Delete from server";
+"ios_erasure_preview" = "Review current consequences";
+"ios_erasure_unknown" = "The result is unconfirmed. A receipt is saved: check the result or retry the same request. Removing a local key does not prove server deletion.";
+"ios_erasure_complete" = "The server confirmed deletion of the selected server records.";
+"ios_erasure_cleanup_hint" = "If local data is still visible, finish clearing it on this iPhone. This will not send another server deletion request.";
+"ios_erasure_cleanup" = "Finish local cleanup";
+"ios_erasure_check" = "Check result";
+"ios_erasure_retry" = "Retry the same request";
+"ios_erasure_storage_error" = "The protected receipt could not be read or saved. No new deletion request is sent.";
+"ios_erasure_unavailable" = "This server does not yet provide an operational deletion flow. No request was queued.";
+"ios_erasure_changed" = "The server list has changed. Review the consequences and confirm deletion again.";

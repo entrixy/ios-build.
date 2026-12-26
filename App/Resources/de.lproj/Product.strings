@@ -1511,3 +1511,25 @@
 "ios_backup_replace" = "Ersetzen";
 
 "ios_sound_playback_failed" = "Ton konnte nicht abgespielt werden. App-Lautstärke und iPhone-Audioausgabe prüfen.";
+
+"ios_erasure_title" = "App-Daten löschen";
+"ios_erasure_intro" = "Wählen Sie eine Registrierung oder einen Gastzugang. Ihr Website-Konto bleibt erhalten.";
+"ios_erasure_device" = "Geräteregistrierung";
+"ios_erasure_guest" = "Gastzugang";
+"ios_erasure_receipts" = "Löschanfragen";
+"ios_erasure_device_warning" = "Die Registrierung dieses Geräts auf dem gewählten Server, ihre Objekte, Controller-Registrierungen und vergebenen Gastzugänge werden gelöscht. Andere Geräte und Ihr Website-Konto bleiben erhalten.";
+"ios_erasure_guest_warning" = "Der gewählte Gastzugang und daraus weitergegebene Zugänge werden gelöscht. Gemeinsame Objekte des Eigentümers und andere Gäste bleiben erhalten.";
+"ios_erasure_copies_warning" = "Kopien auf anderen Telefonen und Sicherungen werden nicht gelöscht. Das Löschen von Servereinträgen widerruft keine bereits gesendeten Befehle oder vergebenen Offline-BLE-Zugänge.";
+"ios_erasure_counts" = "%1$d Objekte · %2$d Controller · %3$d Schlüssel";
+"ios_erasure_confirm_scope" = "Ich bestätige diese Folgen, einschließlich weitergegebener Zugänge";
+"ios_erasure_execute" = "Vom Server löschen";
+"ios_erasure_preview" = "Aktuelle Folgen prüfen";
+"ios_erasure_unknown" = "Das Ergebnis ist unbestätigt. Ein Beleg wurde gespeichert: Prüfen Sie das Ergebnis oder wiederholen Sie dieselbe Anfrage. Das Entfernen eines lokalen Schlüssels bestätigt keine Serverlöschung.";
+"ios_erasure_complete" = "Der Server hat die Löschung der gewählten Servereinträge bestätigt.";
+"ios_erasure_cleanup_hint" = "Falls lokale Daten noch sichtbar sind, schließen Sie die Bereinigung auf diesem iPhone ab. Dabei wird keine weitere Serverlöschung angefordert.";
+"ios_erasure_cleanup" = "Lokale Bereinigung abschließen";
+"ios_erasure_check" = "Ergebnis prüfen";
+"ios_erasure_retry" = "Dieselbe Anfrage wiederholen";
+"ios_erasure_storage_error" = "Der geschützte Beleg konnte nicht gelesen oder gespeichert werden. Es wird keine neue Löschanfrage gesendet.";
+"ios_erasure_unavailable" = "Dieser Server bietet noch keinen funktionsfähigen Löschvorgang. Es wurde keine Anfrage eingereiht.";
+"ios_erasure_changed" = "Die Liste auf dem Server hat sich geändert. Prüfen Sie die Folgen und bestätigen Sie die Löschung erneut.";
