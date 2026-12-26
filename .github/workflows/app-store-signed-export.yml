@@ -1,0 +1,52 @@
+name: Entrixy manual signed App Store archive and export ONLY
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/store-signed-export-20261226]
+permissions:
+  contents: read
+concurrency:
+  group: entrixy-store-export-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  archive:
+    runs-on: macos-15-intel
+    timeout-minutes: 100
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Verify unchanged reviewed application source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin fb173198a591e386a3de41a95461c70a44d3c5c3
+          git diff --exit-code fb173198a591e386a3de41a95461c70a44d3c5c3 HEAD -- App Sources Widget WidgetShared WidgetResources WidgetAssets.xcassets project.yml Package.swift Package.resolved 'scripts/*.entitlements'
+      - name: Check signing scope rejection tests
+        run: python3 scripts/test_app_store_signing_contract.py
+      - name: Install build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          python3 -m venv "$RUNNER_TEMP/entrixy-build-python"
+          "$RUNNER_TEMP/entrixy-build-python/bin/pip" install PyYAML==6.0.3
+          echo "$RUNNER_TEMP/entrixy-build-python/bin" >> "$GITHUB_PATH"
+      - name: Sign, archive, export and verify locally without upload
+        env:
+          ENTRIXY_STORE_CERTIFICATE_P12_BASE64: ${{ secrets.ENTRIXY_STORE_CERTIFICATE_P12_BASE64 }}
+          ENTRIXY_STORE_CERTIFICATE_PASSWORD: ${{ secrets.ENTRIXY_STORE_CERTIFICATE_PASSWORD }}
+          ENTRIXY_STORE_MAIN_PROFILE_BASE64: ${{ secrets.ENTRIXY_STORE_MAIN_PROFILE_BASE64 }}
+          ENTRIXY_STORE_WIDGET_PROFILE_BASE64: ${{ secrets.ENTRIXY_STORE_WIDGET_PROFILE_BASE64 }}
+        run: python3 scripts/run_app_store_ci.py
+      - name: Retain verified export and archive with no key material
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Entrixy-0.1.2-7-signed-store-export-${{ github.sha }}
+          path: |
+            .local-checks/store-archive/Entrixy.xcarchive
+            .local-checks/store-archive/export/*.ipa
+            .local-checks/store-archive/ExportOptions.plist
+            .local-checks/store-archive/verified-export.json
+          if-no-files-found: error
+          retention-days: 7
