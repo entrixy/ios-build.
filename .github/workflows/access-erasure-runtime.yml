@@ -1,0 +1,56 @@
+name: Build7 hosted and UI verification from exact compiled products
+on:
+  push:
+    branches: [ci/access-erasure-runtime-20261226]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: access-erasure-simulator-products-not-store-release
+          run-id: 51963370528
+          github-token: ${{ github.token }}
+          path: .local-checks/inputs/
+      - name: Verify identical app and tests against successful build7
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          mkdir -p .local-checks/ci .local-checks/DerivedData/Build
+          test "$(cat .local-checks/inputs/source-sha.txt)" = fb173198a591e386a3de41a95461c70a44d3c5c3
+          python3 - <<'PY'
+          import json,os,subprocess,pathlib
+          source='fb173198a591e386a3de41a95461c70a44d3c5c3'
+          changed=subprocess.check_output(['git','diff','--name-only',source,'HEAD'],text=True).splitlines()
+          allowed={'scripts/test_simulator.py','.github/workflows/access-erasure-runtime.yml'}
+          if set(changed)!=allowed:raise SystemExit('Unexpected source changes: '+repr(changed))
+          report={'compiled_source_sha':source,'verification_sha':os.environ['GITHUB_SHA'],'source_run_id':51963370528,'version':'0.1.2','build':7,'application_and_tests_unchanged':True,'changed_verification_files':changed}
+          pathlib.Path('.local-checks/ci/exact-source.json').write_text(json.dumps(report,indent=2)+'\n')
+          print(json.dumps(report))
+          PY
+          (cd .local-checks/inputs && shasum -a 256 -c SHA256SUMS)
+          ditto -x -k .local-checks/inputs/simulator-tests-only.zip .local-checks/DerivedData/Build
+          codesign --verify --deep --strict .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app
+          xcodebuild -version | tee .local-checks/ci/toolchain.log
+      - name: Hosted Keychain cleanup and UI confirmation on prepared simulator
+        run: |
+          set -euo pipefail
+          python3 scripts/test_simulator.py --use-built-tests --test EntrixyAppTests/AccessErasureAppTests --test EntrixyUITests/NavigationUITests/testServerDeletionRequiresConfirmationAndKeepsWebsiteAccountOutOfScope --test EntrixyUITests/NavigationUITests/testGuestServerWithdrawalHasItsOwnConfirmationWithoutOwnerRegistration 2>&1 | tee .local-checks/ci/erasure-tests.log
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build7-hosted-ui-exact-products-evidence
+          path: |
+            .local-checks/ci/
+            .local-checks/TestResults/
+          retention-days: 30

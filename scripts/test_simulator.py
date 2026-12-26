@@ -11,7 +11,7 @@ import struct
 import shutil
 from capture_simulator import create_booted_device, cleanup_device
 from export_ui_review import export_review
-from prepare_review_simulator import prepared_device
+from prepare_review_simulator import prepared_device, runtime_metadata_before_scenarios
 from run_xctest import run_xctest
 
 
@@ -239,7 +239,7 @@ def main():
         if not list(products.glob('*.xctestrun')):
             parser.error('--use-built-tests requires build-for-testing products in .local-checks/DerivedData')
     sdk = subprocess.check_output(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'], text=True, timeout=60).strip()
-    runtimes = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'runtimes', '--json'], timeout=60))['runtimes']
+    runtimes = runtime_metadata_before_scenarios()['runtimes']
     runtime = next(r['identifier'] for r in runtimes if r.get('isAvailable') and '.iOS-' in r['identifier'] and (r['version'] == sdk or r['version'].startswith(sdk + '.')))
     device = prepared_device(args.prepared_device,runtime) if args.prepared_device else create_booted_device('isolated unit tests', 'com.apple.CoreSimulator.SimDeviceType.iPhone-16', runtime, appearance='light')
     result = Path('.local-checks/TestResults')/('focused-tests.xcresult' if args.test and not args.checkpoint_assertions else 'combined-review.xcresult')
