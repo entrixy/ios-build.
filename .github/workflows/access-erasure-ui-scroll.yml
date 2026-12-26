@@ -89,7 +89,7 @@ jobs:
       - name: Verify both erasure confirmation paths through real controls
         run: |
           set -euo pipefail
-          python3 scripts/test_simulator.py --use-built-tests --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device --test EntrixyUITests/NavigationUITests/testServerDeletionRequiresConfirmationAndKeepsWebsiteAccountOutOfScope --test EntrixyUITests/NavigationUITests/testGuestServerWithdrawalHasItsOwnConfirmationWithoutOwnerRegistration 2>&1 | tee .local-checks/ci/erasure-tests.log
+          python3 scripts/test_simulator.py --startup-timeout 600 --use-built-tests --prepared-device .local-checks/ci/prepared-device.json --keep-prepared-device --test EntrixyUITests/NavigationUITests/testServerDeletionRequiresConfirmationAndKeepsWebsiteAccountOutOfScope --test EntrixyUITests/NavigationUITests/testGuestServerWithdrawalHasItsOwnConfirmationWithoutOwnerRegistration 2>&1 | tee .local-checks/ci/erasure-tests.log
       - name: Clean up only the owned simulator
         if: always()
         run: python3 scripts/prepare_review_simulator.py --cleanup 2>&1 | tee .local-checks/ci/cleanup.log

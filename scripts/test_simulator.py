@@ -221,7 +221,10 @@ def main():
     parser.add_argument('--test',action='append',default=[],help='Exact EntrixyUITests method for focused diagnosis; never exports a gallery')
     parser.add_argument('--iterations',type=int,default=1,help='Repeat every selected diagnostic test; not a retry-on-failure')
     parser.add_argument('--keep-prepared-device',action='store_true',help='Leave the owned prepared device for the next pass; workflow finally must clean up')
+    parser.add_argument("--startup-timeout", type=int, default=300, help="Bound first XCTest suite launch separately from case execution (30–900 seconds)")
     args = parser.parse_args()
+    if not 30 <= args.startup_timeout <= 900:
+        parser.error("--startup-timeout must be between 30 and 900 seconds")
     if args.checkpoint_assertions and (not args.test or not args.use_built_tests or args.review_captures or args.complete_suite):
         parser.error('--checkpoint-assertions requires selected built tests without captures or complete-suite')
     if args.complete_suite and (args.review_captures or args.only_native or args.only_ui or args.test):
@@ -295,7 +298,7 @@ def main():
         # The complete suite also includes native map gestures and bounded
         # counters. Keep a finite 90-minute budget on slower hosted Macs;
         # launch detection, assertions and the no-replay policy are unchanged.
-        run_xctest(command,timeout=5400 if args.review_captures or args.complete_suite else 1800,
+        run_xctest(command,startup_timeout=args.startup_timeout,timeout=5400 if args.review_captures or args.complete_suite else 1800,
                    report_path=Path('.local-checks/ci/xctest-progress.json'),
                    timeout_diagnostics=lambda: retain_timeout_diagnostics(device),
                    on_case_finished=retain_completed_contact)
