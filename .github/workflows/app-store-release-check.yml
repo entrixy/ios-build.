@@ -1,0 +1,40 @@
+name: App Store normal Release isolation check
+on:
+  push:
+    branches: [ci/app-store-release-check-20261226]
+permissions:
+  contents: read
+jobs:
+  release-check:
+    runs-on: macos-15-intel
+    timeout-minutes: 70
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build current Debug and normal Release
+        run: |
+          set -euo pipefail
+          if test -d /Applications/Xcode_26.3.app; then sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer; fi
+          mkdir -p .local-checks/ci
+          xcodebuild -version | tee .local-checks/ci/toolchain.log
+          brew install xcodegen
+          xcodegen generate
+          for configuration in Debug Release; do
+            if test "$configuration" = Debug; then derived=.local-checks/DerivedData; else derived=.local-checks/ReleaseDerivedData; fi
+            xcodebuild -project Entrixy.xcodeproj -scheme Entrixy -configuration "$configuration" -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -clonedSourcePackagesDirPath .local-checks/SourcePackages -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build > ".local-checks/ci/$configuration-build.log" 2>&1
+          done
+      - name: Verify Release privacy and capture fixture isolation
+        run: |
+          set -euo pipefail
+          python3 scripts/verify_release_isolation.py .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app .local-checks/ReleaseDerivedData/Build/Products/Release-iphonesimulator/Entrixy.app | tee .local-checks/ci/release-isolation.log
+          git rev-parse HEAD > .local-checks/ci/source-sha.txt
+      - name: Preserve verification logs
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: entrixy-current-release-isolation
+          path: .local-checks/ci/
+          if-no-files-found: error
+          retention-days: 30
