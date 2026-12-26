@@ -11,7 +11,7 @@ output.mkdir(parents=True)
 if not TEXT_TOOL.is_file():raise RuntimeError('Compile OCR helper before booting the simulator')
 captures=[]
 def save_manifest(complete=False):
- (output/'manifest.json').write_text(json.dumps({'source_sha':os.environ.get('GITHUB_SHA'),'application_native_sha':'d2a450ee97078be6da9a43633154ebb3cd29796b','runtime':meta['runtime'],'captures':captures,'complete':complete,'expected_count':56,'full_test_suite_rerun':False,'signed_release':False},indent=2)+'\n')
+ (output/'manifest.json').write_text(json.dumps({'source_sha':'fb173198a591e386a3de41a95461c70a44d3c5c3','application_native_sha':'73f232c6639a84222ff769f734ac296468d30193','capture_verification_sha':os.environ.get('GITHUB_SHA'),'compiled_product_run':51963370528,'app_and_tests_unchanged':True,'runtime':meta['runtime'],'captures':captures,'complete':complete,'expected_count':56,'full_test_suite_rerun':False,'signed_release':False},indent=2)+'\n')
 save_manifest()
 lang_locales=[('ru','ru_RU'),('en','en_US'),('de','de_DE'),('es','es_ES'),('fr','fr_FR'),('pt','pt_PT'),('zh','zh_CN')]
 for size,model,width,height in [('medium','iPhone-16',1179,2556),('large','iPhone-16-Pro-Max',1320,2868)]:

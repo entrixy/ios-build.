@@ -1,0 +1,60 @@
+name: Build7 original Store captures from exact compiled app
+on:
+  push:
+    branches: [ci/access-erasure-captures-20261226]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  screenshots:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 3
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: access-erasure-simulator-products-not-store-release
+          run-id: 51963370528
+          github-token: ${{ github.token }}
+          path: .local-checks/inputs/
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: access-erasure-current-store-captures
+          run-id: 51963370528
+          github-token: ${{ github.token }}
+          path: .local-checks/previous-capture/
+      - name: Verify unchanged app and original regression image
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
+          mkdir -p .local-checks/ci .local-checks/DerivedData/Build
+          xcodebuild -version | tee .local-checks/ci/toolchain.log
+          uname -m | tee .local-checks/ci/runner-architecture.txt
+          test "$(cat .local-checks/inputs/source-sha.txt)" = fb173198a591e386a3de41a95461c70a44d3c5c3
+          git diff --exit-code fb173198a591e386a3de41a95461c70a44d3c5c3 HEAD -- App Sources Tests Widget WidgetShared WidgetResources WidgetAssets.xcassets project.yml Package.swift Package.resolved
+          (cd .local-checks/inputs && shasum -a 256 -c SHA256SUMS)
+          ditto -x -k .local-checks/inputs/simulator-tests-only.zip .local-checks/DerivedData/Build
+          codesign --verify --deep --strict .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app
+          lipo -archs .local-checks/DerivedData/Build/Products/Debug-iphonesimulator/Entrixy.app/Entrixy | tee .local-checks/ci/app-architectures.txt
+          echo "f97cd68f1e43ec47faa60121be0aec1e1b87a3dd1fa337281345a5edce007fa5  .local-checks/previous-capture/app-store-assets/medium/zh/owner-objects.jpg" | shasum -a 256 -c -
+      - name: Compile OCR and verify original Chinese labels before starting scenarios
+        run: |
+          set -euo pipefail
+          xcrun swiftc scripts/verify_capture_text.swift -o .local-checks/verify-capture-text
+          ENTRIXY_CAPTURE_LANG=zh .local-checks/verify-capture-text .local-checks/previous-capture/app-store-assets/medium/zh/owner-objects.jpg '设置' '访客' | tee .local-checks/ci/chinese-ocr-regression.json
+      - name: Prepare simulator and capture original product screens
+        run: |
+          set -euo pipefail
+          python3 scripts/prepare_review_simulator.py 2>&1 | tee .local-checks/ci/prepare.log
+          python3 scripts/capture_store_preparation.py 2>&1 | tee .local-checks/ci/capture.log
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: build7-original-store-captures-source-verified
+          path: .local-checks/ci/
+          retention-days: 30
